@@ -78,6 +78,48 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     fun save(s: UserSettings) {
         viewModelScope.launch { c.settings.saveSettings(s) }
     }
+
+    private val _diagnostics = MutableStateFlow<List<String>?>(null)
+    /** Righe di testo della verifica fonti; null = non ancora eseguita, lista vuota = in corso. */
+    val diagnostics: StateFlow<List<String>?> = _diagnostics.asStateFlow()
+
+    /** Controlla ogni fonte dati e dice cosa arriva e da dove: serve a capire perché mancano dati. */
+    fun checkSources() {
+        _diagnostics.value = emptyList()
+        viewModelScope.launch {
+            val days = 14
+            val lines = mutableListOf<String>()
+
+            lines += "— Health Connect (ultimi $days giorni) —"
+            if (!c.health.isAvailable()) {
+                lines += "Non disponibile su questo telefono"
+            } else {
+                c.health.diagnostics(days).forEach { d ->
+                    lines += when {
+                        !d.granted -> "${d.label}: permesso NON concesso"
+                        d.error != null -> "${d.label}: errore ${d.error}"
+                        d.count == 0 -> "${d.label}: 0 dati"
+                        else -> "${d.label}: ${d.count} dati da ${d.sources.joinToString { it.substringAfterLast('.') }}"
+                    }
+                }
+            }
+
+            lines += "— Intervals.icu (ultimi $days giorni) —"
+            val s = c.settings.current()
+            if (s.intervalsAthleteId.isBlank() || s.intervalsApiKey.isBlank()) {
+                lines += "Non configurato"
+            } else {
+                val today = LocalDate.now()
+                lines += runCatching {
+                    c.intervals.activities(s.intervalsAthleteId, s.intervalsApiKey, today.minusDays(days - 1L), today)
+                }.fold(
+                    { "${it.size} attività" + (it.firstOrNull()?.let { a -> ", ultima: ${a.startDateLocal?.take(10)} ${a.name ?: ""}" } ?: "") },
+                    { "Errore: ${it.message}" },
+                )
+            }
+            _diagnostics.value = lines
+        }
+    }
 }
 
 fun appViewModelFactory(c: AppContainer): ViewModelProvider.Factory = viewModelFactory {

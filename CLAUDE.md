@@ -34,7 +34,7 @@ Tutto il codice è in `android/app/src/main/java/it/andreaferra/hybridcoach/`:
 | `HybridCoachApp.kt` | `Application` + `AppContainer` (DI manuale: OkHttp, settings, DAO, repository) |
 | `data/GymDatabase.kt` | Entity `GymEntry` (una riga = un esercizio in un giorno, `epochDay` come data), `GymDao`, database Room |
 | `data/SettingsStore.kt` | DataStore: ID atleta e API key Intervals, obiettivo (oggi non usato) |
-| `health/HealthRepository.kt` | Permessi e letture Health Connect, con paginazione; aggrega per giorno (HRV media, FC riposo minima, sonno attribuito al giorno del risveglio) |
+| `health/HealthRepository.kt` | Permessi e letture Health Connect, con paginazione; legge ogni tipo solo se il suo permesso è concesso; `diagnostics()` per la verifica fonti; aggrega per giorno (HRV media, FC riposo minima, sonno attribuito al giorno del risveglio) |
 | `intervals/IntervalsClient.kt` | `GET /api/v1/athlete/{id}/activities`, Basic auth con utente `API_KEY` |
 | `summary/SummaryRepository.kt` | Unisce le tre fonti in `Summary`/`DaySummary`; raccoglie gli errori come `warnings` invece di fallire |
 | `ui/ViewModels.kt` | `TodayViewModel`, `GymViewModel`, `SettingsViewModel` + factory `appViewModelFactory` |

@@ -28,43 +28,65 @@ data class HealthWorkout(
     val type: Int,
     val title: String?,
     val durationMin: Long,
+    /** App che ha scritto il dato (es. com.garmin.android.apps.connectmobile). */
+    val source: String,
 )
+
+/** Riga della diagnostica: quanti record di un tipo ci sono e da quali app arrivano. */
+data class SourceCheck(val label: String, val granted: Boolean, val count: Int, val sources: Set<String>, val error: String?)
 
 /** Legge da Health Connect i dati scritti da Garmin Connect (e altre app). */
 class HealthRepository(private val context: Context) {
 
-    val permissions: Set<String> = setOf(
-        HealthPermission.getReadPermission(HeartRateVariabilityRmssdRecord::class),
-        HealthPermission.getReadPermission(RestingHeartRateRecord::class),
-        HealthPermission.getReadPermission(SleepSessionRecord::class),
-        HealthPermission.getReadPermission(ExerciseSessionRecord::class),
+    /** Tipi letti dall'app, con un nome leggibile. Tenere allineato con i permessi nel manifest. */
+    private val types: Map<KClass<out Record>, String> = linkedMapOf(
+        ExerciseSessionRecord::class to "Allenamenti",
+        HeartRateVariabilityRmssdRecord::class to "HRV",
+        RestingHeartRateRecord::class to "FC a riposo",
+        SleepSessionRecord::class to "Sonno",
     )
+
+    val permissions: Set<String> = types.keys.map { HealthPermission.getReadPermission(it) }.toSet()
 
     fun isAvailable(): Boolean =
         HealthConnectClient.getSdkStatus(context) == HealthConnectClient.SDK_AVAILABLE
 
     private val client: HealthConnectClient by lazy { HealthConnectClient.getOrCreate(context) }
 
-    suspend fun hasAllPermissions(): Boolean =
-        isAvailable() && client.permissionController.getGrantedPermissions().containsAll(permissions)
+    suspend fun grantedPermissions(): Set<String> =
+        if (isAvailable()) client.permissionController.getGrantedPermissions() else emptySet()
 
-    suspend fun recovery(days: Int): List<DailyRecovery> {
+    suspend fun hasAllPermissions(): Boolean = grantedPermissions().containsAll(permissions)
+
+    private fun Set<String>.canRead(type: KClass<out Record>) = HealthPermission.getReadPermission(type) in this
+
+    /**
+     * Legge solo i tipi per cui c'è il permesso: se l'utente nega per esempio l'HRV,
+     * sonno e FC a riposo devono comunque arrivare.
+     */
+    suspend fun recovery(days: Int, granted: Set<String>): List<DailyRecovery> {
         val zone = ZoneId.systemDefault()
         val end = Instant.now()
         val start = LocalDate.now(zone).minusDays(days.toLong() - 1).atStartOfDay(zone).toInstant()
 
-        val hrv = read(HeartRateVariabilityRmssdRecord::class, start, end)
-            .groupBy { it.time.atZone(zone).toLocalDate() }
-            .mapValues { (_, v) -> v.map { it.heartRateVariabilityMillis }.average() }
+        val hrv = if (granted.canRead(HeartRateVariabilityRmssdRecord::class)) {
+            read(HeartRateVariabilityRmssdRecord::class, start, end)
+                .groupBy { it.time.atZone(zone).toLocalDate() }
+                .mapValues { (_, v) -> v.map { it.heartRateVariabilityMillis }.average() }
+        } else emptyMap()
 
-        val rhr = read(RestingHeartRateRecord::class, start, end)
-            .groupBy { it.time.atZone(zone).toLocalDate() }
-            .mapValues { (_, v) -> v.minOf { it.beatsPerMinute } }
+        val rhr = if (granted.canRead(RestingHeartRateRecord::class)) {
+            read(RestingHeartRateRecord::class, start, end)
+                .groupBy { it.time.atZone(zone).toLocalDate() }
+                .mapValues { (_, v) -> v.minOf { it.beatsPerMinute } }
+        } else emptyMap()
 
         // Il sonno si attribuisce al giorno in cui ci si sveglia
-        val sleep = read(SleepSessionRecord::class, start.minus(Duration.ofHours(12)), end)
-            .groupBy { it.endTime.atZone(zone).toLocalDate() }
-            .mapValues { (_, v) -> v.sumOf { Duration.between(it.startTime, it.endTime).toMinutes() } / 60.0 }
+        val sleep = if (granted.canRead(SleepSessionRecord::class)) {
+            read(SleepSessionRecord::class, start.minus(Duration.ofHours(12)), end)
+                .groupBy { it.endTime.atZone(zone).toLocalDate() }
+                .mapValues { (_, v) -> v.sumOf { Duration.between(it.startTime, it.endTime).toMinutes() } / 60.0 }
+        } else emptyMap()
 
         return (0 until days).map { offset ->
             val d = LocalDate.now(zone).minusDays(offset.toLong())
@@ -72,7 +94,8 @@ class HealthRepository(private val context: Context) {
         }.reversed()
     }
 
-    suspend fun workouts(days: Int): List<HealthWorkout> {
+    suspend fun workouts(days: Int, granted: Set<String>): List<HealthWorkout> {
+        if (!granted.canRead(ExerciseSessionRecord::class)) return emptyList()
         val zone = ZoneId.systemDefault()
         val start = LocalDate.now(zone).minusDays(days.toLong() - 1).atStartOfDay(zone).toInstant()
         return read(ExerciseSessionRecord::class, start, Instant.now()).map {
@@ -81,8 +104,35 @@ class HealthRepository(private val context: Context) {
                 type = it.exerciseType,
                 title = it.title,
                 durationMin = Duration.between(it.startTime, it.endTime).toMinutes(),
+                source = it.metadata.dataOrigin.packageName,
             )
         }
+    }
+
+    /** Per ogni tipo: permesso concesso?, quanti record negli ultimi [days] giorni, da quali app. */
+    suspend fun diagnostics(days: Int): List<SourceCheck> {
+        val granted = runCatching { grantedPermissions() }.getOrDefault(emptySet())
+        val end = Instant.now()
+        val start = end.minus(Duration.ofDays(days.toLong()))
+        return types.map { (type, label) ->
+            if (!granted.canRead(type)) {
+                SourceCheck(label, granted = false, count = 0, sources = emptySet(), error = null)
+            } else {
+                runCatching { readAny(type, start, end) }.fold(
+                    { recs -> SourceCheck(label, true, recs.size, recs.map { it.metadata.dataOrigin.packageName }.toSet(), null) },
+                    { e -> SourceCheck(label, true, 0, emptySet(), e.message ?: e.javaClass.simpleName) },
+                )
+            }
+        }
+    }
+
+    // Kotlin non riesce a chiamare read<T> con un KClass<out Record> generico: si elencano i tipi a mano.
+    private suspend fun readAny(type: KClass<out Record>, start: Instant, end: Instant): List<Record> = when (type) {
+        ExerciseSessionRecord::class -> read(ExerciseSessionRecord::class, start, end)
+        HeartRateVariabilityRmssdRecord::class -> read(HeartRateVariabilityRmssdRecord::class, start, end)
+        RestingHeartRateRecord::class -> read(RestingHeartRateRecord::class, start, end)
+        SleepSessionRecord::class -> read(SleepSessionRecord::class, start, end)
+        else -> emptyList()
     }
 
     private suspend fun <T : Record> read(type: KClass<T>, start: Instant, end: Instant): List<T> {

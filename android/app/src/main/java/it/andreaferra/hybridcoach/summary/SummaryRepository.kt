@@ -52,16 +52,25 @@ class SummaryRepository(
                 .getOrDefault(emptyList())
         } else emptyList()
 
-        val healthOk = runCatching { health.hasAllPermissions() }.getOrDefault(false)
-        if (!healthOk) warnings += "Health Connect: permessi mancanti"
-        val recovery = if (healthOk) {
-            runCatching { health.recovery(days) }.onFailure { warnings += "Recupero: ${it.message}" }.getOrDefault(emptyList())
-        } else emptyList()
-        val otherWorkouts = if (healthOk) {
-            runCatching { health.workouts(days) }.getOrDefault(emptyList())
-                // Se le uscite arrivano da Intervals, da Health Connect prendiamo solo il resto (evita doppioni)
-                .filter { !useIntervals || it.type !in cyclingTypes }
-        } else emptyList()
+        // Ogni tipo di dato si legge se il suo permesso è concesso, indipendentemente dagli altri
+        val granted = runCatching { health.grantedPermissions() }.getOrDefault(emptySet())
+        if (granted.isEmpty()) {
+            warnings += "Health Connect: nessun permesso concesso"
+        } else if (!granted.containsAll(health.permissions)) {
+            warnings += "Health Connect: alcuni permessi mancanti"
+        }
+        val recovery = runCatching { health.recovery(days, granted) }
+            .onFailure { warnings += "Recupero: ${it.message}" }
+            .getOrDefault(emptyList())
+        val allHealthWorkouts = runCatching { health.workouts(days, granted) }
+            .onFailure { warnings += "Allenamenti Health Connect: ${it.message}" }
+            .getOrDefault(emptyList())
+        // Se le uscite arrivano da Intervals, da Health Connect prendiamo solo il resto (evita doppioni)
+        val otherWorkouts = allHealthWorkouts.filter { !useIntervals || it.type !in cyclingTypes }
+
+        if (!useIntervals && allHealthWorkouts.isEmpty()) {
+            warnings += "Nessuna uscita trovata: configura Intervals.icu oppure attiva Health Connect in Garmin Connect (Impostazioni > Verifica fonti)"
+        }
 
         val gym = gymDao.since(from.toEpochDay())
 

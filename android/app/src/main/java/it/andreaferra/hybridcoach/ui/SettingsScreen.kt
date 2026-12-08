@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -26,6 +28,7 @@ import it.andreaferra.hybridcoach.data.UserSettings
 @Composable
 fun SettingsScreen(vm: SettingsViewModel) {
     val saved by vm.settings.collectAsStateWithLifecycle()
+    val diagnostics by vm.diagnostics.collectAsStateWithLifecycle()
     var athleteId by rememberSaveable { mutableStateOf("") }
     var apiKey by rememberSaveable { mutableStateOf("") }
     var goal by rememberSaveable { mutableStateOf("") }
@@ -59,5 +62,19 @@ fun SettingsScreen(vm: SettingsViewModel) {
         OutlinedTextField(goal, { goal = it }, label = { Text("Es. granfondo a maggio, più forza nelle gambe") }, modifier = Modifier.fillMaxWidth())
 
         Button(onClick = { vm.save(UserSettings(athleteId, apiKey, goal)) }) { Text("Salva") }
+
+        Text("Verifica fonti", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 16.dp))
+        Text(
+            "Controlla cosa arriva da Health Connect e da Intervals.icu. Salva prima le credenziali.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        OutlinedButton(onClick = vm::checkSources, enabled = diagnostics?.isEmpty() != true) { Text("Verifica fonti") }
+        // "val d" serve perché su una proprietà delegata ("by") Kotlin non fa lo smart cast dopo il controllo null
+        val d = diagnostics
+        when {
+            d == null -> Unit
+            d.isEmpty() -> CircularProgressIndicator()
+            else -> d.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
+        }
     }
 }
