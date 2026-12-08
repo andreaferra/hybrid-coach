@@ -87,5 +87,13 @@ class ReadinessTest {
         assertEquals("Moderata", readinessLevel(60))
         assertEquals("Bassa", readinessLevel(30))
         assertEquals("Scarsa", readinessLevel(10))
+        assertEquals("Scarsa", readinessLevel(0))
+        assertEquals("Ottima", readinessLevel(100))
+    }
+
+    @Test
+    fun `le fasce coprono 0-100 senza buchi`() {
+        (0..100).forEach { readinessBand(it) } // non deve lanciare eccezioni
+        READINESS_BANDS.zipWithNext().forEach { (a, b) -> assertEquals(a.max + 1, b.min) }
     }
 }

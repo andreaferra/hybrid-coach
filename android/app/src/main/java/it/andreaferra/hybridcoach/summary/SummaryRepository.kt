@@ -19,6 +19,8 @@ data class DaySummary(
     val recovery: DailyRecovery?,
 )
 
+data class ReadinessPoint(val date: LocalDate, val score: Int?)
+
 data class Summary(
     val days: List<DaySummary>,
     val hrvAvg: Int?,
@@ -28,6 +30,8 @@ data class Summary(
     val weeklyRides: Int,
     /** Prontezza di oggi; null se mancano dati. */
     val readiness: Readiness?,
+    /** Punteggio giorno per giorno, dal più vecchio a oggi (null dove mancano dati). */
+    val readinessHistory: List<ReadinessPoint>,
     val weeklyOther: Int,
     val warnings: List<String>,
 )
@@ -61,11 +65,16 @@ class SummaryRepository(
         val s = settings.current()
         val today = LocalDate.now()
         val from = today.minusDays(days.toLong() - 1)
+        // Per lo storico della prontezza servono dati da prima del periodo mostrato:
+        // 14 giorni in più per le medie di HRV/FC, 2 giorni in più per la palestra di "ieri"
+        val baselineDays = days + 14
+        val baselineFrom = today.minusDays(baselineDays.toLong() - 1)
+        val activitiesFrom = from.minusDays(2)
         val useIntervals = s.intervalsAthleteId.isNotBlank() && s.intervalsApiKey.isNotBlank()
         if (!useIntervals) warnings += "Intervals.icu non configurato (Impostazioni)"
 
         val intervalsRaw = if (useIntervals) {
-            runCatching { intervals.activities(s.intervalsAthleteId, s.intervalsApiKey, from, today) }
+            runCatching { intervals.activities(s.intervalsAthleteId, s.intervalsApiKey, activitiesFrom, today) }
                 .onFailure { warnings += "Intervals.icu: ${it.message}" }
                 .getOrDefault(emptyList())
         } else emptyList()
@@ -76,7 +85,7 @@ class SummaryRepository(
 
         // Benessere Intervals: HRV notturno Garmin (che non arriva in Health Connect), fatica e forma
         val wellness = if (useIntervals) {
-            runCatching { intervals.wellness(s.intervalsAthleteId, s.intervalsApiKey, from, today) }
+            runCatching { intervals.wellness(s.intervalsAthleteId, s.intervalsApiKey, baselineFrom, today) }
                 .onFailure { warnings += "Intervals.icu benessere: ${it.message}" }
                 .getOrDefault(emptyList())
         } else emptyList()
@@ -89,13 +98,13 @@ class SummaryRepository(
         } else if (!granted.containsAll(health.permissions)) {
             warnings += "Health Connect: alcuni permessi mancanti"
         }
-        val hcRecovery = runCatching { health.recovery(days, granted) }
+        val hcRecovery = runCatching { health.recovery(baselineDays, granted) }
             .onFailure { warnings += "Recupero: ${it.message}" }
             .getOrDefault(emptyList())
             .associateBy { it.date }
         // Unisce le due fonti: HRV preferibilmente da Intervals (Garmin), FC a riposo e sonno da Health Connect
-        val recovery = (0 until days).map { offset ->
-            val d = today.minusDays((days - 1 - offset).toLong())
+        val recoveryAll = (0 until baselineDays).map { offset ->
+            val d = today.minusDays((baselineDays - 1 - offset).toLong())
             val hc = hcRecovery[d]
             val w = wellnessByDay[d]
             DailyRecovery(
@@ -105,7 +114,9 @@ class SummaryRepository(
                 sleepHours = hc?.sleepHours ?: w?.sleepSecs?.let { it / 3600.0 },
             )
         }
-        val allHealthWorkouts = runCatching { health.workouts(days, granted) }
+        val recoveryAllByDay = recoveryAll.associateBy { it.date }
+        val recovery = recoveryAll.filter { !it.date.isBefore(from) }
+        val allHealthWorkouts = runCatching { health.workouts(days + 2, granted) }
             .onFailure { warnings += "Allenamenti Health Connect: ${it.message}" }
             .getOrDefault(emptyList())
         // Se Intervals è configurato, da Health Connect togliamo le uscite in bici
@@ -122,7 +133,7 @@ class SummaryRepository(
             warnings += "Nessuna uscita trovata: configura Intervals.icu oppure attiva Health Connect in Garmin Connect (Impostazioni > Verifica fonti)"
         }
 
-        val gym = gymDao.since(from.toEpochDay())
+        val gym = gymDao.since(activitiesFrom.toEpochDay())
 
         val ridesByDay = rides.groupBy { it.startLocal()?.toLocalDate() }
         val gymByDay = gym.groupBy { LocalDate.ofEpochDay(it.epochDay) }
@@ -148,27 +159,36 @@ class SummaryRepository(
             intervalsOther.filter { it.type in STRENGTH_TYPES }.mapNotNull { it.startLocal()?.toLocalDate() } +
             healthWorkouts.filter { it.type in strengthTypes }.map { it.date }
 
-        val past = recovery.filter { it.date.isBefore(today) }
-        val todayRec = recovery.lastOrNull { it.date == today }
-        val todayWellness = wellnessByDay[today] ?: wellness.lastOrNull { it.atl != null && it.ctl != null }
-        val readiness = computeReadiness(
-            ReadinessInput(
-                sleepLastNightH = todayRec?.sleepHours,
-                sleepLast3H = recovery.filter { !it.date.isBefore(today.minusDays(2)) }.mapNotNull { it.sleepHours },
-                hrvToday = todayRec?.hrvMs,
-                hrvHistory = past.mapNotNull { it.hrvMs },
-                restingHrToday = todayRec?.restingHr?.toDouble(),
-                restingHrHistory = past.mapNotNull { it.restingHr?.toDouble() },
-                atl = todayWellness?.atl,
-                ctl = todayWellness?.ctl,
-                strengthYesterday = today.minusDays(1) in strengthDays,
-                strengthDayBefore = today.minusDays(2) in strengthDays,
+        // Prontezza di un giorno: medie personali sui 14 giorni precedenti, come per oggi
+        fun readinessFor(d: LocalDate): Readiness? {
+            val rec = recoveryAllByDay[d]
+            val past = recoveryAll.filter { it.date.isBefore(d) && !it.date.isBefore(d.minusDays(14)) }
+            val w = wellnessByDay[d] ?: if (d == today) wellness.lastOrNull { it.atl != null && it.ctl != null } else null
+            return computeReadiness(
+                ReadinessInput(
+                    sleepLastNightH = rec?.sleepHours,
+                    sleepLast3H = (0L..2L).mapNotNull { recoveryAllByDay[d.minusDays(it)]?.sleepHours },
+                    hrvToday = rec?.hrvMs,
+                    hrvHistory = past.mapNotNull { it.hrvMs },
+                    restingHrToday = rec?.restingHr?.toDouble(),
+                    restingHrHistory = past.mapNotNull { it.restingHr?.toDouble() },
+                    atl = w?.atl,
+                    ctl = w?.ctl,
+                    strengthYesterday = d.minusDays(1) in strengthDays,
+                    strengthDayBefore = d.minusDays(2) in strengthDays,
+                )
             )
-        )
+        }
+        val readinessHistory = (days - 1 downTo 0).map { offset ->
+            val d = today.minusDays(offset.toLong())
+            ReadinessPoint(d, readinessFor(d)?.score)
+        }
+        val readiness = readinessFor(today)
 
         val lastWeek = today.minusDays(6)
         return Summary(
             readiness = readiness,
+            readinessHistory = readinessHistory,
             days = daySummaries,
             hrvAvg = recovery.mapNotNull { it.hrvMs }.takeIf { it.isNotEmpty() }?.average()?.roundToInt(),
             restingHrAvg = recovery.mapNotNull { it.restingHr }.takeIf { it.isNotEmpty() }?.average()?.roundToInt(),

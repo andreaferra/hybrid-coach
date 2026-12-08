@@ -35,14 +35,22 @@ data class ReadinessComponent(val name: String, val score: Int, val weight: Doub
 
 data class Readiness(val score: Int, val level: String, val components: List<ReadinessComponent>)
 
-/** Fasce uguali a quelle di Garmin. */
-fun readinessLevel(score: Int): String = when {
-    score >= 95 -> "Ottima"
-    score >= 75 -> "Alta"
-    score >= 50 -> "Moderata"
-    score >= 25 -> "Bassa"
-    else -> "Scarsa"
-}
+/** Fascia di prontezza (macro stato), con un consiglio sul tipo di giornata. Soglie uguali a quelle di Garmin. */
+data class ReadinessBand(val min: Int, val max: Int, val level: String, val advice: String)
+
+/** Dalla fascia più bassa alla più alta. */
+val READINESS_BANDS = listOf(
+    ReadinessBand(0, 24, "Scarsa", "Recupera: riposo o attività molto leggera"),
+    ReadinessBand(25, 49, "Bassa", "Rallenta: uscita facile in Z1-Z2, niente forza pesante"),
+    ReadinessBand(50, 74, "Moderata", "Allenamento normale, intensità con giudizio"),
+    ReadinessBand(75, 94, "Alta", "Pronto per lavori intensi o forza pesante"),
+    ReadinessBand(95, 100, "Ottima", "Giornata ideale per un test o la seduta chiave"),
+)
+
+fun readinessBand(score: Int): ReadinessBand =
+    READINESS_BANDS.last { score >= it.min }
+
+fun readinessLevel(score: Int): String = readinessBand(score).level
 
 private fun clamp(v: Double) = v.coerceIn(0.0, 100.0)
 
