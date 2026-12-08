@@ -22,7 +22,7 @@ class SummaryCacheTest {
                     DailyRecovery(d, 52.0, 55, 7.5),
                 )
             ),
-            hrvAvg = 50, restingHrAvg = 55, weeklyLoad = 63, weeklyGymSessions = 1, weeklyRides = 1, weeklyOther = 0,
+            hrvAvg = 50, restingHrAvg = 55, weeklyLoad = 63, weeklyGymSessions = 1, weeklyEndurance = 1, weeklyLoadByKind = mapOf(ActivityKind.RIDE to 63),
             readiness = Readiness(78, "Alta", listOf(ReadinessComponent("HRV", 80, 0.25, "52 ms"))),
             readinessHistory = listOf(ReadinessPoint(d, 78), ReadinessPoint(d.minusDays(1), null)),
             warnings = listOf("Health Connect: alcuni permessi mancanti"),

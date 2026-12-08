@@ -69,6 +69,8 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
+          # Il tag punta al commit compilato (senza, GitHub lo mette su main anche per i build dei rami)
+          target_commitish: ${{ github.sha }}
           name: Build ${{ github.run_number }}
           prerelease: true
           files: android/app/build/outputs/apk/release/hybrid-coach-*.apk

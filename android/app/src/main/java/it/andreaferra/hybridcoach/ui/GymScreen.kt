@@ -3,6 +3,8 @@ package it.andreaferra.hybridcoach.ui
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -97,7 +99,7 @@ fun GymScreen(vm: GymViewModel) {
 
 // ── Attività manuali ──
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun ManualActivitiesTab(vm: GymViewModel) {
     val list by vm.manual.collectAsStateWithLifecycle()
@@ -119,11 +121,15 @@ private fun ManualActivitiesTab(vm: GymViewModel) {
 
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            HcCard(title = "Nuova attività", icon = Icons.Outlined.AddCircleOutline) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            HcCard(title = "Nuova attività", icon = Icons.Outlined.AddCircleOutline, help = Help.MANUAL_ACTIVITY) {
+                // FlowRow va a capo quando i tipi non stanno su una riga
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     ActivityKind.entries.forEach { k -> HcChip(kindLabel(k), kind == k) { kind = k } }
                 }
-                OutlinedTextField(title, { title = it }, label = { Text("Nome (facoltativo)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(
+                    title, { title = it }, label = { Text("Nome (facoltativo)") }, singleLine = true,
+                    trailingIcon = { InfoButton(Help.MANUAL_NAME) }, modifier = Modifier.fillMaxWidth(),
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     val today = LocalDate.now()
                     HcChip("Oggi", date == today) { epochDay = today.toEpochDay() }
@@ -134,14 +140,15 @@ private fun ManualActivitiesTab(vm: GymViewModel) {
                     OutlinedTextField(
                         time, { time = it.filter { c -> c.isDigit() || c == ':' }.take(5) },
                         label = { Text("Ora (es. 18:30)") }, singleLine = true, isError = !timeOk,
+                        trailingIcon = { InfoButton(Help.MANUAL_TIME) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1f),
                     )
-                    NumberField(duration, { duration = it }, "Durata min", Modifier.weight(1f))
+                    NumberField(duration, { duration = it }, "Durata min", Modifier.weight(1f), help = Help.MANUAL_DURATION)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    NumberField(km, { km = it }, "Km", Modifier.weight(1f), decimal = true)
-                    NumberField(rpe, { rpe = it }, "Fatica 1-10", Modifier.weight(1f))
+                    NumberField(km, { km = it }, "Km", Modifier.weight(1f), decimal = true, help = Help.MANUAL_KM)
+                    NumberField(rpe, { rpe = it }, "Fatica 1-10", Modifier.weight(1f), help = Help.RPE)
                 }
                 Text(
                     "L'ora serve a riconoscere un doppione se la stessa attività arriva anche da Intervals, MyWhoosh o Garmin. " +
@@ -239,12 +246,18 @@ private fun GymTab(vm: GymViewModel) {
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             HcCard(title = "Esercizio di oggi", icon = Icons.Outlined.FitnessCenter) {
-                OutlinedTextField(exercise, { exercise = it }, label = { Text("Esercizio (es. Squat)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(
+                    exercise, { exercise = it }, label = { Text("Esercizio (es. Squat)") }, singleLine = true,
+                    trailingIcon = { InfoButton(Help.GYM_EXERCISE) }, modifier = Modifier.fillMaxWidth(),
+                )
+                // Due campi per riga: con l'icona ⓘ quattro in fila sarebbero troppo stretti
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    NumberField(sets, { sets = it }, "Serie", Modifier.weight(1f))
-                    NumberField(reps, { reps = it }, "Rip.", Modifier.weight(1f))
-                    NumberField(weight, { weight = it }, "Kg", Modifier.weight(1f), decimal = true)
-                    NumberField(rpe, { rpe = it }, "RPE", Modifier.weight(1f))
+                    NumberField(sets, { sets = it }, "Serie", Modifier.weight(1f), help = Help.GYM_SETS)
+                    NumberField(reps, { reps = it }, "Rip.", Modifier.weight(1f), help = Help.GYM_REPS)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    NumberField(weight, { weight = it }, "Kg", Modifier.weight(1f), decimal = true, help = Help.GYM_KG)
+                    NumberField(rpe, { rpe = it }, "RPE", Modifier.weight(1f), help = Help.GYM_RPE)
                 }
                 Button(
                     enabled = canAdd,
@@ -299,7 +312,7 @@ private fun TemplatesCard(vm: GymViewModel, hasToday: Boolean) {
     val templates by vm.templates.collectAsStateWithLifecycle()
     var name by rememberSaveable { mutableStateOf("") }
     val confirm = rememberConfirm()
-    HcCard(title = "Schede", icon = Icons.Outlined.ListAlt) {
+    HcCard(title = "Schede", icon = Icons.Outlined.ListAlt, help = Help.TEMPLATES) {
         if (templates.isEmpty()) {
             Text("Registra gli esercizi di oggi e salvali come scheda: la prossima volta li aggiungi con un tocco.",
                 style = MaterialTheme.typography.bodySmall, color = HcColors.Muted)
@@ -337,7 +350,7 @@ private fun ProgressCard(entries: List<GymEntry>) {
     val selected = if (chosen in names) chosen else names.firstOrNull() ?: ""
     val progress = exerciseProgress(entries, selected)
 
-    HcCard(title = "Progressi", icon = Icons.Outlined.TrendingUp) {
+    HcCard(title = "Progressi", icon = Icons.Outlined.TrendingUp, help = Help.PROGRESS) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             names.forEach { n -> HcChip(n, n == selected) { chosen = n } }
         }
@@ -384,12 +397,17 @@ private fun HcChip(label: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun NumberField(value: String, onChange: (String) -> Unit, label: String, modifier: Modifier, decimal: Boolean = false) {
+private fun NumberField(
+    value: String, onChange: (String) -> Unit, label: String, modifier: Modifier,
+    decimal: Boolean = false, help: HelpText? = null,
+) {
     OutlinedTextField(
         value = value,
         onValueChange = { v -> if (v.all { it.isDigit() || (decimal && (it == '.' || it == ',')) }) onChange(v) },
         label = { Text(label) },
         singleLine = true,
+        // "if" con la lambda dentro: così Kotlin capisce che è una funzione @Composable
+        trailingIcon = if (help != null) { { InfoButton(help) } } else null,
         keyboardOptions = KeyboardOptions(keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number),
         modifier = modifier,
     )

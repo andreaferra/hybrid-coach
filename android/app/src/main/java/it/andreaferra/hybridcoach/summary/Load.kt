@@ -11,7 +11,89 @@ import kotlin.math.exp
 import kotlin.math.roundToInt
 
 /*
- * Carico unico bici + palestra. Intervals.icu calcola fatica (ATL) e forma (CTL) solo sulle attività
+ * Carico di allenamento su una scala unica per tutti gli sport aerobici, simile al TSS:
+ * un'ora alla soglia ≈ 100. Così bici, corsa, nuoto e camminata si possono sommare.
+ *
+ * - Bici: potenza (TSS da NP e FTP); se manca la potenza, cardio.
+ * - Tutti gli altri sport aerobici: solo cardio (hrTSS dal TRIMP di Banister).
+ * - Ultima scelta: fatica percepita (RPE) per le attività a mano, o il carico della fonte (Intervals).
+ * - Forza: non usa il cardio (la FC in palestra non dice quanto è pesante la seduta), solo l'RPE.
+ *
+ * Funzioni pure: testate in LoadTest.
+ */
+
+@Serializable
+enum class LoadBasis(val label: String) {
+    POWER("potenza"),
+    HR("cardio"),
+    RPE("RPE"),
+    /** Carico calcolato dalla fonte (es. Intervals) quando non abbiamo i dati per farlo noi. */
+    SOURCE("fonte"),
+}
+
+/** Dati dell'atleta che servono al calcolo. Ognuno può mancare: in quel caso si scende al metodo successivo. */
+data class LoadProfile(
+    val ftpW: Int? = null,
+    val maxHr: Int? = null,
+    val restHr: Int? = null,
+)
+
+/** Frazione della riserva cardiaca considerata "soglia" (≈ FC di soglia lattato per un amatore). */
+private const val THRESHOLD_HRR = 0.85
+
+/** TRIMP di Banister per minuto (coefficienti per uomo: 0,64 e 1,92). */
+private fun trimpPerMin(hrr: Double) = hrr * 0.64 * exp(1.92 * hrr)
+
+/** TSS da potenza: ore × IF² × 100, con IF = potenza / FTP. Usa la NP se c'è, altrimenti la media. */
+fun powerLoad(durationSec: Int, powerW: Int, ftpW: Int): Int {
+    val intensity = powerW.toDouble() / ftpW
+    return (durationSec / 3600.0 * intensity * intensity * 100).roundToInt()
+}
+
+/** hrTSS: TRIMP della seduta diviso il TRIMP di un'ora alla soglia, × 100. Null se i dati non hanno senso. */
+fun hrLoad(durationSec: Int, avgHr: Int, maxHr: Int, restHr: Int): Int? {
+    if (maxHr <= restHr || avgHr <= restHr) return null
+    val hrr = ((avgHr - restHr).toDouble() / (maxHr - restHr)).coerceAtMost(1.0)
+    val trimp = durationSec / 60.0 * trimpPerMin(hrr)
+    val trimpThresholdHour = 60 * trimpPerMin(THRESHOLD_HRR)
+    return (trimp / trimpThresholdHour * 100).roundToInt()
+}
+
+/**
+ * Ricalcola il carico di un'attività secondo le regole sopra. I valori del profilo (impostazioni / medie
+ * dell'app) hanno la precedenza su quelli che arrivano con l'attività (es. FTP e FC max di Intervals).
+ */
+fun withComputedLoad(a: ActivityItem, profile: LoadProfile): ActivityItem {
+    val dur = a.durationSec?.takeIf { it > 0 } ?: return a
+    val maxHr = profile.maxHr ?: a.athleteMaxHr
+    val restHr = profile.restHr ?: a.athleteRestHr
+    val ftp = profile.ftpW ?: a.ftpW
+
+    fun byPower(): Int? {
+        if (a.kind != ActivityKind.RIDE || ftp == null || ftp <= 0) return null
+        val w = a.normalizedW ?: a.avgW ?: return null
+        return powerLoad(dur, w, ftp)
+    }
+
+    fun byHr(): Int? {
+        if (!a.kind.endurance || a.avgHr == null || maxHr == null || restHr == null) return null
+        return hrLoad(dur, a.avgHr, maxHr, restHr)
+    }
+
+    byPower()?.let { return a.copy(load = it, loadBasis = LoadBasis.POWER, loadEstimated = false) }
+    byHr()?.let { return a.copy(load = it, loadBasis = LoadBasis.HR, loadEstimated = false) }
+    // Nessun dato per calcolarlo: si tiene quello che c'era (RPE per le manuali, Intervals per le altre)
+    return when {
+        a.load == null -> a
+        a.loadEstimated -> a.copy(loadBasis = LoadBasis.RPE)
+        else -> a.copy(loadBasis = LoadBasis.SOURCE)
+    }
+}
+
+// ════════════════════════════════════════════════════════════════════════
+
+/*
+ * Fatica e forma giornaliere (carico unico sport aerobici + palestra). Intervals.icu calcola fatica (ATL) e forma (CTL) solo sulle attività
  * che conosce; qui si sommano tutte le fonti, palestra compresa, con lo stesso modello:
  *   CTL = media esponenziale del carico giornaliero su 42 giorni (forma)
  *   ATL = media esponenziale su 7 giorni (fatica)
@@ -20,8 +102,8 @@ import kotlin.math.roundToInt
  */
 
 @Serializable
-data class DayLoad(val date: LocalDate, val bike: Double, val strength: Double, val other: Double) {
-    val total get() = bike + strength + other
+data class DayLoad(val date: LocalDate, val endurance: Double, val strength: Double) {
+    val total get() = endurance + strength
 }
 
 @Serializable
@@ -36,14 +118,17 @@ private const val MINUTES_PER_SET = 3
 /** Fatica percepita di default per palestra senza RPE. */
 private const val DEFAULT_GYM_RPE = 7
 
-/** Carico di un'attività: quello misurato se c'è, altrimenti una stima dalla durata. */
+/**
+ * Carico di un'attività per fatica/forma: quello calcolato da [withComputedLoad] (potenza, cardio, RPE o fonte)
+ * se c'è, altrimenti una stima dalla sola durata, così nessuna seduta conta zero.
+ */
 fun activityLoad(a: ActivityItem): Double {
     a.load?.let { return it.toDouble() }
     val min = (a.durationSec ?: 0) / 60
-    return when (a.kind) {
-        ActivityKind.RIDE -> min / 60.0 * RIDE_LOAD_PER_HOUR
-        ActivityKind.STRENGTH -> estimatedLoad(min, 6).toDouble()
-        ActivityKind.OTHER -> estimatedLoad(min, 5).toDouble()
+    return when {
+        a.kind == ActivityKind.RIDE -> min / 60.0 * RIDE_LOAD_PER_HOUR
+        a.kind == ActivityKind.STRENGTH -> estimatedLoad(min, 6).toDouble()
+        else -> estimatedLoad(min, 5).toDouble()
     }
 }
 
@@ -68,9 +153,8 @@ fun dailyLoads(activities: List<ActivityItem>, gym: List<GymEntry>): Map<LocalDa
         val strengthActs = acts.filter { it.kind == ActivityKind.STRENGTH }.sumOf(::activityLoad)
         DayLoad(
             date = d,
-            bike = acts.filter { it.kind == ActivityKind.RIDE }.sumOf(::activityLoad),
+            endurance = acts.filter { it.kind.endurance }.sumOf(::activityLoad),
             strength = maxOf(strengthActs, gymLoad(gymByDay[d].orEmpty())),
-            other = acts.filter { it.kind == ActivityKind.OTHER }.sumOf(::activityLoad),
         )
     }
 }

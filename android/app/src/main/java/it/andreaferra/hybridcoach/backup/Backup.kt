@@ -26,7 +26,10 @@ data class BackupFile(
 )
 
 @Serializable
-data class BackupSettings(val intervalsAthleteId: String = "", val goal: String = "", val myWhooshEmail: String = "")
+data class BackupSettings(
+    val intervalsAthleteId: String = "", val goal: String = "", val myWhooshEmail: String = "",
+    val ftpW: Int? = null, val maxHr: Int? = null,
+)
 
 @Serializable
 data class GymRow(val epochDay: Long, val exercise: String, val sets: Int, val reps: Int, val weightKg: Double? = null, val rpe: Int? = null)

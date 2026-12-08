@@ -192,11 +192,7 @@ class GymViewModel(private val c: AppContainer) : ViewModel() {
     }
 }
 
-fun kindLabel(kind: ActivityKind) = when (kind) {
-    ActivityKind.RIDE -> "Bici"
-    ActivityKind.STRENGTH -> "Forza"
-    ActivityKind.OTHER -> "Altro"
-}
+fun kindLabel(kind: ActivityKind) = kind.label
 
 class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     val settings: StateFlow<UserSettings> =
@@ -205,6 +201,24 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     /** [newApiKey] vuota = mantiene quella già salvata (cifrata). */
     fun save(athleteId: String, goal: String, newApiKey: String) {
         viewModelScope.launch { c.settings.saveSettings(athleteId, goal, newApiKey) }
+    }
+
+    /** Valori fuori da intervalli plausibili si scartano (= non impostati). */
+    fun saveProfile(ftp: String, maxHr: String) {
+        viewModelScope.launch {
+            c.settings.saveProfile(
+                ftpW = ftp.trim().toIntOrNull()?.takeIf { it in 50..600 },
+                maxHr = maxHr.trim().toIntOrNull()?.takeIf { it in 120..230 },
+            )
+        }
+    }
+
+    fun saveHevyKey(key: String) {
+        viewModelScope.launch { c.settings.saveHevyApiKey(key) }
+    }
+
+    fun clearHevyKey() {
+        viewModelScope.launch { c.settings.clearHevyApiKey() }
     }
 
     fun clearApiKey() {
@@ -345,6 +359,16 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
                             "FC riposo ${w.count { it.restingHR != null }}, fatica/forma ${w.count { it.atl != null && it.ctl != null }}"
                     },
                     { "Benessere: errore ${it.message}" },
+                )
+            }
+            lines += "— Hevy (ultimi $days giorni) —"
+            if (!s.hevyConfigured) {
+                lines += "Non configurato"
+            } else {
+                val from = LocalDate.now().minusDays(days - 1L).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant()
+                lines += runCatching { c.hevy.workoutsSince(s.hevyApiKey, from) }.fold(
+                    { "${it.size} allenamenti" + (it.firstOrNull()?.let { w -> ", ultimo: ${w.startTime?.take(10)} ${w.title ?: ""}" } ?: "") },
+                    { "Errore: ${it.message}" },
                 )
             }
             lines += "— MyWhoosh (ultimi $days giorni) —"

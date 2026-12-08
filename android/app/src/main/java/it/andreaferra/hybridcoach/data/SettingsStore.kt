@@ -27,8 +27,15 @@ data class UserSettings(
     val morningTimeMinute: Int = 7 * 60 + 30,
     /** Token GitHub facoltativo (solo lettura) per controllare gli aggiornamenti: già decifrato, solo in memoria. */
     val githubToken: String = "",
+    /** Per il carico bici da potenza. Null = si usa quella di Intervals, se c'è. */
+    val ftpW: Int? = null,
+    /** Già decifrata, solo in memoria: non mostrarla nella UI né scriverla nei log. */
+    val hevyApiKey: String = "",
+    /** Per il carico da cardio. Null = si usa quella di Intervals, se c'è. */
+    val maxHr: Int? = null,
 ) {
     val intervalsConfigured get() = intervalsAthleteId.isNotBlank() && intervalsApiKey.isNotBlank()
+    val hevyConfigured get() = hevyApiKey.isNotBlank()
 }
 
 /** Sessione MyWhoosh: token e id utente ottenuti al login (la password non si salva). */
@@ -53,6 +60,9 @@ class SettingsStore(private val context: Context) {
         val morningOn = booleanPreferencesKey("morning_notification")
         val morningMinute = intPreferencesKey("morning_minute")
         val githubTokenEnc = stringPreferencesKey("github_token_enc")
+        val ftp = intPreferencesKey("ftp_w")
+        val hevyKeyEnc = stringPreferencesKey("hevy_api_key_enc")
+        val maxHr = intPreferencesKey("max_hr")
     }
 
     val settings: Flow<UserSettings> = context.dataStore.data.map { it.toSettings() }
@@ -76,12 +86,33 @@ class SettingsStore(private val context: Context) {
     }
 
     /** Ripristino da backup: riempie solo i campi ancora vuoti, senza toccare quelli già impostati. */
-    suspend fun restoreIfEmpty(athleteId: String, goal: String, myWhooshEmail: String) {
+    suspend fun restoreIfEmpty(athleteId: String, goal: String, myWhooshEmail: String, ftpW: Int? = null, maxHr: Int? = null) {
         context.dataStore.edit {
             if (it[Keys.athleteId].isNullOrBlank() && athleteId.isNotBlank()) it[Keys.athleteId] = athleteId
             if (it[Keys.goal].isNullOrBlank() && goal.isNotBlank()) it[Keys.goal] = goal
             if (it[Keys.mwEmail].isNullOrBlank() && myWhooshEmail.isNotBlank()) it[Keys.mwEmail] = myWhooshEmail
+            if (it[Keys.ftp] == null && ftpW != null) it[Keys.ftp] = ftpW
+            if (it[Keys.maxHr] == null && maxHr != null) it[Keys.maxHr] = maxHr
         }
+    }
+
+    /** Profilo atleta per il calcolo del carico; null = cancella il valore (si torna a quello di Intervals). */
+    suspend fun saveProfile(ftpW: Int?, maxHr: Int?) {
+        context.dataStore.edit {
+            if (ftpW != null) it[Keys.ftp] = ftpW else it.remove(Keys.ftp)
+            if (maxHr != null) it[Keys.maxHr] = maxHr else it.remove(Keys.maxHr)
+        }
+    }
+
+    // ── Hevy ──
+
+    suspend fun saveHevyApiKey(key: String) {
+        if (key.isBlank()) return
+        context.dataStore.edit { it[Keys.hevyKeyEnc] = SecretBox.encrypt(key.trim()) }
+    }
+
+    suspend fun clearHevyApiKey() {
+        context.dataStore.edit { it.remove(Keys.hevyKeyEnc) }
     }
 
     suspend fun clearIntervalsApiKey() {
@@ -149,5 +180,8 @@ class SettingsStore(private val context: Context) {
         morningNotification = this[Keys.morningOn] ?: false,
         morningTimeMinute = this[Keys.morningMinute] ?: (7 * 60 + 30),
         githubToken = this[Keys.githubTokenEnc]?.let { SecretBox.decrypt(it) } ?: "",
+        ftpW = this[Keys.ftp],
+        hevyApiKey = this[Keys.hevyKeyEnc]?.let { SecretBox.decrypt(it) } ?: "",
+        maxHr = this[Keys.maxHr],
     )
 }

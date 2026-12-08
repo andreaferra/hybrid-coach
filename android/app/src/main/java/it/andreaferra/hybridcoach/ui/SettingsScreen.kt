@@ -15,7 +15,9 @@ import androidx.compose.material.icons.outlined.Backup
 import androidx.compose.material.icons.outlined.DirectionsBike
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.SystemUpdate
+import androidx.compose.material.icons.outlined.FitnessCenter
 import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.MonitorHeart
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.ShowChart
@@ -86,11 +88,19 @@ fun SettingsScreen(vm: SettingsViewModel, exportVm: ExportViewModel) {
         vm.setMorningNotification(granted, saved.morningTimeMinute)
         confirm(if (granted) "Notifica del mattino attivata ✓" else "Senza permesso non posso mandare la notifica")
     }
+    var hevyKey by rememberSaveable { mutableStateOf("") } // vuota: la chiave salvata non si mostra mai
+    var ftp by rememberSaveable { mutableStateOf("") }
+    var maxHr by rememberSaveable { mutableStateOf("") }
+    var profileLoaded by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(saved) {
         if (!loaded && (saved.intervalsAthleteId.isNotBlank() || saved.goal.isNotBlank() || saved.myWhooshEmail.isNotBlank())) {
             athleteId = saved.intervalsAthleteId; goal = saved.goal; mwEmail = saved.myWhooshEmail
             loaded = true
+        }
+        if (!profileLoaded && (saved.ftpW != null || saved.maxHr != null)) {
+            ftp = saved.ftpW?.toString().orEmpty(); maxHr = saved.maxHr?.toString().orEmpty()
+            profileLoaded = true
         }
     }
 
@@ -106,16 +116,18 @@ fun SettingsScreen(vm: SettingsViewModel, exportVm: ExportViewModel) {
         )
 
         // ── Intervals.icu ──
-        HcCard(title = "Intervals.icu", icon = Icons.Outlined.ShowChart) {
+        HcCard(title = "Intervals.icu", icon = Icons.Outlined.ShowChart, help = Help.INTERVALS) {
             Text(
                 "Uscite, HRV, fatica e forma. Su intervals.icu: Settings > Developer Settings. L'ID atleta inizia con \"i\".",
                 style = MaterialTheme.typography.bodySmall, color = HcColors.Muted,
             )
-            OutlinedTextField(athleteId, { athleteId = it }, label = { Text("ID atleta (es. i123456)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(athleteId, { athleteId = it }, label = { Text("ID atleta (es. i123456)") }, singleLine = true,
+                trailingIcon = { InfoButton(Help.INTERVALS_ID) }, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(
                 apiKey, { apiKey = it },
                 label = { Text(if (saved.intervalsApiKey.isNotBlank()) "API key salvata: lascia vuoto per non cambiarla" else "API key") },
                 singleLine = true,
+                trailingIcon = { InfoButton(Help.INTERVALS_KEY) },
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 modifier = Modifier.fillMaxWidth(),
@@ -134,7 +146,7 @@ fun SettingsScreen(vm: SettingsViewModel, exportVm: ExportViewModel) {
         }
 
         // ── MyWhoosh ──
-        HcCard(title = "MyWhoosh", icon = Icons.Outlined.DirectionsBike) {
+        HcCard(title = "MyWhoosh", icon = Icons.Outlined.DirectionsBike, help = Help.MYWHOOSH) {
             if (saved.myWhooshLoggedIn) {
                 Text("Collegato come ${saved.myWhooshEmail}", fontWeight = FontWeight.SemiBold)
                 SecureNote("Token salvato cifrato; la password non viene conservata")
@@ -147,11 +159,13 @@ fun SettingsScreen(vm: SettingsViewModel, exportVm: ExportViewModel) {
                 )
                 OutlinedTextField(
                     mwEmail, { mwEmail = it }, label = { Text("Email MyWhoosh") }, singleLine = true,
+                    trailingIcon = { InfoButton(Help.MYWHOOSH_EMAIL) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
                     mwPassword, { mwPassword = it }, label = { Text("Password") }, singleLine = true,
+                    trailingIcon = { InfoButton(Help.MYWHOOSH_PASSWORD) },
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     modifier = Modifier.fillMaxWidth(),
@@ -164,15 +178,41 @@ fun SettingsScreen(vm: SettingsViewModel, exportVm: ExportViewModel) {
             mwStatus?.let { StatusText(it) }
         }
 
+        // ── Hevy (palestra) ──
+        HcCard(title = "Hevy", icon = Icons.Outlined.FitnessCenter, help = Help.HEVY) {
+            Text(
+                "Importa gli allenamenti di palestra con esercizi, serie e pesi. Serve Hevy Pro: " +
+                    "su hevy.com > Settings > Developer crea la API key e incollala qui.",
+                style = MaterialTheme.typography.bodySmall, color = HcColors.Muted,
+            )
+            OutlinedTextField(
+                hevyKey, { hevyKey = it },
+                label = { Text(if (saved.hevyConfigured) "API key salvata: lascia vuoto per non cambiarla" else "API key Hevy") },
+                singleLine = true,
+                trailingIcon = { InfoButton(Help.HEVY_KEY) },
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (saved.hevyConfigured) SecureNote("API key salvata cifrata sul telefono")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(enabled = hevyKey.isNotBlank(), onClick = { vm.saveHevyKey(hevyKey); hevyKey = ""; confirm("Hevy collegato, chiave cifrata ✓") }) { Text("Salva") }
+                if (saved.hevyConfigured) TextButton(onClick = { vm.clearHevyKey(); confirm("Chiave Hevy rimossa") }) { Text("Rimuovi chiave") }
+            }
+        }
+
         // ── Obiettivo ──
-        HcCard(title = "Obiettivo", icon = Icons.Outlined.Flag) {
-            OutlinedTextField(goal, { goal = it }, label = { Text("Es. granfondo a maggio, più forza nelle gambe") }, modifier = Modifier.fillMaxWidth())
+        HcCard(title = "Obiettivo", icon = Icons.Outlined.Flag, help = Help.GOAL) {
+            OutlinedTextField(
+                goal, { goal = it }, label = { Text("Es. granfondo a maggio, più forza nelle gambe") },
+                trailingIcon = { InfoButton(Help.GOAL) }, modifier = Modifier.fillMaxWidth(),
+            )
             Button(onClick = { vm.save(athleteId, goal, ""); confirm("Obiettivo salvato ✓") }) { Text("Salva") }
             if (saved.goal.isNotBlank()) SavedNote("Salvato: ${saved.goal}")
         }
 
         // ── Notifica del mattino ──
-        HcCard(title = "Notifica del mattino", icon = Icons.Outlined.NotificationsActive) {
+        HcCard(title = "Notifica del mattino", icon = Icons.Outlined.NotificationsActive, help = Help.MORNING) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Prontezza e consiglio ogni mattina", modifier = Modifier.weight(1f))
                 Switch(
@@ -208,7 +248,7 @@ fun SettingsScreen(vm: SettingsViewModel, exportVm: ExportViewModel) {
         }
 
         // ── Backup ──
-        HcCard(title = "Backup", icon = Icons.Outlined.Backup) {
+        HcCard(title = "Backup", icon = Icons.Outlined.Backup, help = Help.BACKUP) {
             Text(
                 "Palestra, attività manuali, schede e impostazioni esistono solo su questo telefono. Salvale su un file " +
                     "(anche su Google Drive) e ripristinale dopo un cambio di telefono. API key e token non vengono salvati.",
@@ -221,13 +261,35 @@ fun SettingsScreen(vm: SettingsViewModel, exportVm: ExportViewModel) {
             backupStatus?.let { StatusText(it) }
         }
 
+        // ── Profilo atleta: serve al calcolo del carico ──
+        HcCard(title = "Profilo atleta", icon = Icons.Outlined.MonitorHeart, help = Help.PROFILE) {
+            Text(
+                "Carico: la bici usa la potenza (FTP), gli altri sport il cardio (FC massima; la FC a riposo è la tua media). " +
+                    "Lascia vuoto per usare i valori di Intervals.icu.",
+                style = MaterialTheme.typography.bodySmall, color = HcColors.Muted,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    ftp, { ftp = it.filter(Char::isDigit).take(3) }, label = { Text("FTP (W)") }, singleLine = true,
+                    trailingIcon = { InfoButton(Help.FTP) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f),
+                )
+                OutlinedTextField(
+                    maxHr, { maxHr = it.filter(Char::isDigit).take(3) }, label = { Text("FC max (bpm)") }, singleLine = true,
+                    trailingIcon = { InfoButton(Help.MAX_HR) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f),
+                )
+            }
+            Button(onClick = { vm.saveProfile(ftp, maxHr); confirm("Profilo atleta salvato ✓") }) { Text("Salva") }
+        }
+
         // ── Export per AI (usa l'obiettivo salvato) ──
         ExportCard(exportVm)
 
         // ── Verifica fonti ──
-        HcCard(title = "Verifica fonti", icon = Icons.Outlined.Search) {
+        HcCard(title = "Verifica fonti", icon = Icons.Outlined.Search, help = Help.CHECK_SOURCES) {
             Text(
-                "Controlla cosa arriva da Health Connect, Intervals.icu e MyWhoosh. Salva prima le credenziali.",
+                "Controlla cosa arriva da Health Connect, Intervals.icu, Hevy e MyWhoosh. Salva prima le credenziali.",
                 style = MaterialTheme.typography.bodySmall, color = HcColors.Muted,
             )
             OutlinedButton(onClick = vm::checkSources, enabled = diagnostics?.isEmpty() != true) { Text("Verifica fonti") }
@@ -246,7 +308,7 @@ fun SettingsScreen(vm: SettingsViewModel, exportVm: ExportViewModel) {
             }
         }
         // ── Aggiornamenti ──
-        HcCard(title = "Aggiornamenti", icon = Icons.Outlined.SystemUpdate) {
+        HcCard(title = "Aggiornamenti", icon = Icons.Outlined.SystemUpdate, help = Help.UPDATES) {
             Text("Versione installata: build ${BuildConfig.VERSION_CODE}", fontWeight = FontWeight.SemiBold)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { uriHandler.openUri(updateUrl ?: RELEASES_PAGE) }) { Text(if (updateUrl != null) "Scarica la nuova" else "Pagina download") }

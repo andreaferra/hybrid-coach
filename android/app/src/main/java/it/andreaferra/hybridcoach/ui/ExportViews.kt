@@ -41,7 +41,7 @@ fun ExportCard(vm: ExportViewModel) {
     var question by rememberSaveable { mutableStateOf("") }
     val working = state is ExportViewModel.ExportState.Working
 
-    HcCard(title = "Esporta per AI", icon = Icons.Outlined.AutoAwesome) {
+    HcCard(title = "Esporta per AI", icon = Icons.Outlined.AutoAwesome, help = Help.EXPORT) {
         Text(
             "Crea un testo con obiettivo, prontezza, attività, palestra e recupero, da incollare in Claude, ChatGPT o un'altra AI. " +
                 "Le credenziali non sono incluse.",
@@ -61,6 +61,7 @@ fun ExportCard(vm: ExportViewModel) {
             question, { question = it },
             label = { Text("Domanda per l'AI (facoltativa)") },
             placeholder = { Text("Es. preparami il piano della prossima settimana") },
+            trailingIcon = { InfoButton(Help.EXPORT_QUESTION) },
             modifier = Modifier.fillMaxWidth(),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -27,7 +27,7 @@ class BackupRepository(
         val s = settings.current()
         val b = BackupFile(
             exportedAt = LocalDateTime.now().truncatedTo(ChronoUnit.MINUTES).toString(),
-            settings = BackupSettings(s.intervalsAthleteId, s.goal, s.myWhooshEmail),
+            settings = BackupSettings(s.intervalsAthleteId, s.goal, s.myWhooshEmail, s.ftpW, s.maxHr),
             gym = gymDao.all().map { it.toRow() },
             manual = manualDao.all().map { it.toRow() },
             templates = templateDao.all().map { it.toRow() },
@@ -51,7 +51,7 @@ class BackupRepository(
         gymDao.insertAll(plan.gym.map { it.toEntity() })
         manualDao.insertAll(plan.manual.map { it.toEntity() })
         templateDao.insertAll(plan.templates.map { it.toEntity() })
-        settings.restoreIfEmpty(b.settings.intervalsAthleteId, b.settings.goal, b.settings.myWhooshEmail)
+        settings.restoreIfEmpty(b.settings.intervalsAthleteId, b.settings.goal, b.settings.myWhooshEmail, b.settings.ftpW, b.settings.maxHr)
         plan.total
     }
 }

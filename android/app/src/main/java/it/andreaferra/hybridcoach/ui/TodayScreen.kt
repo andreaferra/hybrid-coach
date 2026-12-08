@@ -16,6 +16,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DirectionsBike
 import androidx.compose.material.icons.filled.DirectionsRun
 import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.DirectionsWalk
+import androidx.compose.material.icons.filled.Pool
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CalendarMonth
@@ -146,7 +148,7 @@ fun TodayScreen(vm: TodayViewModel, exportVm: ExportViewModel) {
                         }
                     }
                 }
-                item { SectionTitle("Ultimi ${s.summary.days.size} giorni") }
+                item { SectionTitle("Ultimi ${s.summary.days.size} giorni", help = Help.ACTIVITY_LEGEND) }
                 items(s.summary.days, key = { it.date.toEpochDay() }) { DayCard(it, s.summary) }
                 item { Spacer(Modifier.size(16.dp)) }
             }
@@ -156,31 +158,37 @@ fun TodayScreen(vm: TodayViewModel, exportVm: ExportViewModel) {
 
 @Composable
 private fun WeekCard(summary: Summary) {
-    val total = summary.weeklyRides + summary.weeklyGymSessions + summary.weeklyOther
+    val total = summary.weeklyEndurance + summary.weeklyGymSessions
     HcCard(title = "Ultimi 7 giorni", icon = Icons.Outlined.CalendarMonth) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatTile("$total", "allenamenti", Modifier.weight(1f), valueColor = HcColors.Accent)
-            StatTile("${summary.weeklyRides}", "bici", Modifier.weight(1f))
-            StatTile("${summary.weeklyGymSessions}", "forza", Modifier.weight(1f))
+            StatTile("$total", "allenamenti", Modifier.weight(1f), valueColor = HcColors.Accent, help = Help.WEEK_TOTAL)
+            StatTile("${summary.weeklyEndurance}", "aerobici", Modifier.weight(1f), help = Help.WEEK_ENDURANCE)
+            StatTile("${summary.weeklyGymSessions}", "forza", Modifier.weight(1f), help = Help.WEEK_STRENGTH)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatTile("${summary.weeklyLoad}", "carico bici", Modifier.weight(1f))
-            StatTile("${summary.weeklyOther}", "altro", Modifier.weight(1f))
+            StatTile("${summary.weeklyLoad}", "carico aerobico", Modifier.weight(1f), help = Help.WEEK_LOAD)
+        }
+        // Ripartizione del carico per sport, solo se ce n'è più di uno
+        if (summary.weeklyLoadByKind.size > 1) {
+            Text(
+                summary.weeklyLoadByKind.entries.sortedByDescending { it.value }.joinToString("  ·  ") { "${it.key.label} ${it.value}" },
+                style = MaterialTheme.typography.labelMedium, color = HcColors.Muted,
+            )
         }
     }
 }
 
-/** Carico unico bici + palestra: fatica (7 gg), forma (42 gg), freschezza = forma − fatica. */
+/** Carico totale sport aerobici + palestra: fatica (7 gg), forma (42 gg), freschezza = forma − fatica. */
 @Composable
 private fun LoadCard(summary: Summary) {
     val today = summary.load.last()
     val tsb = today.tsb.roundToInt()
-    HcCard(title = "Carico bici + palestra", icon = Icons.Outlined.ShowChart) {
+    HcCard(title = "Carico totale", icon = Icons.Outlined.ShowChart, help = Help.LOAD_CARD) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatTile("${today.atl.roundToInt()}", "fatica", Modifier.weight(1f), valueColor = HcColors.Accent2)
-            StatTile("${today.ctl.roundToInt()}", "forma", Modifier.weight(1f), valueColor = HcColors.Accent)
+            StatTile("${today.atl.roundToInt()}", "fatica", Modifier.weight(1f), valueColor = HcColors.Accent2, help = Help.ATL)
+            StatTile("${today.ctl.roundToInt()}", "forma", Modifier.weight(1f), valueColor = HcColors.Accent, help = Help.CTL)
             StatTile(
-                (if (tsb > 0) "+" else "") + tsb, "freschezza", Modifier.weight(1f),
+                (if (tsb > 0) "+" else "") + tsb, "freschezza", Modifier.weight(1f), help = Help.TSB,
                 valueColor = when {
                     tsb < -25 -> Color(0xFFFF6B5E)
                     tsb < -10 -> Color(0xFFE67E22)
@@ -189,7 +197,7 @@ private fun LoadCard(summary: Summary) {
             )
         }
         Text(
-            "Settimana: ${summary.weeklyTotalLoad} di carico (bici ${summary.weeklyLoad}, forza ${summary.weeklyStrengthLoad}). " +
+            "Settimana: ${summary.weeklyTotalLoad} di carico (aerobico ${summary.weeklyLoad}, forza ${summary.weeklyStrengthLoad}). " +
                 "Freschezza molto negativa = accumulo di fatica.",
             style = MaterialTheme.typography.bodySmall, color = HcColors.Muted,
         )
@@ -207,7 +215,7 @@ private fun WeightCard(summary: Summary) {
     val last = summary.weight.last()
     val first = summary.weight.first()
     val diff = last.kg - first.kg
-    HcCard(title = "Peso", icon = Icons.Outlined.MonitorWeight) {
+    HcCard(title = "Peso", icon = Icons.Outlined.MonitorWeight, help = Help.WEIGHT) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             StatTile("%.1f".format(Locale.ITALIAN, last.kg), "kg", Modifier.weight(1f))
             StatTile(
@@ -235,14 +243,14 @@ private fun RecoveryCard(summary: Summary) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             StatTile(
                 today?.hrvMs?.roundToInt()?.toString() ?: "–", "HRV ms", Modifier.weight(1f),
-                sub = summary.hrvAvg?.let { "media $it" },
+                sub = summary.hrvAvg?.let { "media $it" }, help = Help.HRV,
             )
             StatTile(
                 today?.restingHr?.toString() ?: "–", "FC riposo", Modifier.weight(1f),
-                sub = summary.restingHrAvg?.let { "media $it" },
+                sub = summary.restingHrAvg?.let { "media $it" }, help = Help.RESTING_HR,
             )
             StatTile(
-                today?.sleepHours?.let { "%.1f".format(Locale.ITALIAN, it) } ?: "–", "ore sonno", Modifier.weight(1f),
+                today?.sleepHours?.let { "%.1f".format(Locale.ITALIAN, it) } ?: "–", "ore sonno", Modifier.weight(1f), help = Help.SLEEP,
             )
         }
     }
@@ -294,22 +302,33 @@ private fun DayCard(day: DaySummary, summary: Summary) {
 private fun ActivityRow(a: ActivityItem) {
     val (icon, color) = when (a.kind) {
         ActivityKind.RIDE -> Icons.Filled.DirectionsBike to HcColors.Accent
+        ActivityKind.RUN -> Icons.Filled.DirectionsRun to HcColors.Accent
+        ActivityKind.SWIM -> Icons.Filled.Pool to HcColors.Accent
+        ActivityKind.WALK -> Icons.Filled.DirectionsWalk to HcColors.Accent
         ActivityKind.STRENGTH -> Icons.Filled.FitnessCenter to HcColors.Accent2
         ActivityKind.OTHER -> Icons.Filled.DirectionsRun to HcColors.Muted
     }
     val metrics = buildList {
         a.durationSec?.let { add("${it / 60} min") }
         a.distanceM?.takeIf { it > 0 }?.let { add("${(it / 1000).roundToInt()} km") }
-        a.load?.let { add(if (a.loadEstimated) "carico ≈$it" else "carico $it") }
+        a.load?.let { add(loadText(a, it)) }
         (a.normalizedW?.let { "NP $it W" } ?: a.avgW?.let { "$it W medi" })?.let { add(it) }
+        a.avgHr?.let { add("FC $it") }
     }.joinToString(" · ")
     ActivityLine(icon, color, a.title, metrics, a.source.short())
+}
+
+/** "carico 63 (potenza)", "carico ≈40 (RPE)": si vede sempre da dove arriva il numero. */
+private fun loadText(a: ActivityItem, load: Int): String {
+    val value = if (a.loadEstimated) "≈$load" else "$load"
+    return "carico $value" + (a.loadBasis?.let { " (${it.label})" } ?: "")
 }
 
 private fun ActivitySource.short() = when (this) {
     ActivitySource.INTERVALS -> "Intervals"
     ActivitySource.MYWHOOSH -> "MyWhoosh"
     ActivitySource.HEALTH_CONNECT -> "Garmin/HC"
+    ActivitySource.HEVY -> "Hevy"
     ActivitySource.MANUAL -> "Manuale"
 }
 

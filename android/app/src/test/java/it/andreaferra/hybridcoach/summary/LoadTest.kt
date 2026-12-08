@@ -1,7 +1,7 @@
 package it.andreaferra.hybridcoach.summary
 
-import it.andreaferra.hybridcoach.data.GymEntry
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
@@ -9,47 +9,78 @@ import java.time.LocalDateTime
 
 class LoadTest {
 
-    private val d = LocalDate.of(2026, 12, 8)
+    private val day = LocalDate.of(2026, 12, 8)
 
-    private fun act(kind: ActivityKind, min: Int, load: Int? = null) =
-        ActivityItem(ActivitySource.INTERVALS, kind, d, LocalDateTime.of(2026, 12, 8, 18, 0), "x", min * 60, load = load)
+    private fun item(
+        kind: ActivityKind, dur: Int = 3600, np: Int? = null, avgW: Int? = null, hr: Int? = null,
+        load: Int? = null, estimated: Boolean = false, source: ActivitySource = ActivitySource.INTERVALS,
+        ftp: Int? = null, maxHr: Int? = null,
+    ) = ActivityItem(
+        source, kind, day, LocalDateTime.of(2026, 12, 8, 18, 0), "x", dur,
+        load = load, normalizedW = np, avgW = avgW, avgHr = hr, loadEstimated = estimated,
+        ftpW = ftp, athleteMaxHr = maxHr,
+    )
+
+    private val profile = LoadProfile(ftpW = 250, maxHr = 185, restHr = 55)
 
     @Test
-    fun `carico misurato o stimato`() {
-        assertEquals(63.0, activityLoad(act(ActivityKind.RIDE, 56, load = 63)), 0.01)
-        assertEquals(55.0, activityLoad(act(ActivityKind.RIDE, 60)), 0.01)
-        assertEquals(36.0, activityLoad(act(ActivityKind.STRENGTH, 60)), 0.01) // RPE 6 → 0,36 × 100
+    fun `un'ora alla FTP vale 100`() {
+        assertEquals(100, powerLoad(3600, 250, 250))
     }
 
     @Test
-    fun `palestra dell'app stimata dalle serie`() {
-        val gym = listOf(
-            GymEntry(epochDay = d.toEpochDay(), exercise = "Squat", sets = 4, reps = 6, weightKg = 100.0, rpe = 8),
-            GymEntry(epochDay = d.toEpochDay(), exercise = "Stacco", sets = 4, reps = 5, weightKg = 120.0, rpe = 8),
-        )
-        // 8 serie × 3 min = 24 min a RPE 8 → 0,4 h × 0,64 × 100 = 25,6 → 26
-        assertEquals(26.0, gymLoad(gym), 0.01)
+    fun `un'ora alla soglia cardio vale 100`() {
+        // soglia = 85% della riserva: 55 + 0,85 × 130 = 165,5
+        val load = hrLoad(3600, 166, 185, 55)!!
+        assertTrue("carico $load", load in 98..103)
     }
 
     @Test
-    fun `forza Garmin e palestra dell'app nello stesso giorno non si sommano`() {
-        val gym = listOf(GymEntry(epochDay = d.toEpochDay(), exercise = "Squat", sets = 4, reps = 6, weightKg = 100.0, rpe = 8))
-        val loads = dailyLoads(listOf(act(ActivityKind.STRENGTH, 52, load = 30), act(ActivityKind.RIDE, 60, load = 50)), gym)
-        assertEquals(30.0, loads.getValue(d).strength, 0.01)
-        assertEquals(50.0, loads.getValue(d).bike, 0.01)
-        assertEquals(80.0, loads.getValue(d).total, 0.01)
+    fun `FC sotto il riposo o dati incoerenti danno null`() {
+        assertNull(hrLoad(3600, 50, 185, 55))
+        assertNull(hrLoad(3600, 140, 55, 60))
     }
 
     @Test
-    fun `fatica sale piu in fretta della forma e il riposo la fa scendere`() {
-        val daily = (0L..6L).associate { i -> d.plusDays(i).let { it to DayLoad(it, 80.0, 0.0, 0.0) } }
-        val series = loadSeries(daily, d, d.plusDays(13), seedAtl = 40.0, seedCtl = 40.0)
-        val endOfBlock = series[6]
-        assertTrue(endOfBlock.atl > endOfBlock.ctl)
-        assertTrue(endOfBlock.tsb < 0)
-        val afterRest = series.last()
-        assertTrue(afterRest.atl < endOfBlock.atl)
-        assertTrue(afterRest.tsb > endOfBlock.tsb)
-        assertEquals(14, series.size)
+    fun `bici con potenza usa la potenza anche se c'e il cardio`() {
+        val a = withComputedLoad(item(ActivityKind.RIDE, np = 200, hr = 150), profile)
+        assertEquals(LoadBasis.POWER, a.loadBasis)
+        assertEquals(64, a.load) // (200/250)² × 100
+    }
+
+    @Test
+    fun `bici senza potenza usa il cardio`() {
+        val a = withComputedLoad(item(ActivityKind.RIDE, hr = 150), profile)
+        assertEquals(LoadBasis.HR, a.loadBasis)
+    }
+
+    @Test
+    fun `corsa usa solo il cardio, mai la potenza`() {
+        val a = withComputedLoad(item(ActivityKind.RUN, avgW = 300, hr = 155), profile)
+        assertEquals(LoadBasis.HR, a.loadBasis)
+    }
+
+    @Test
+    fun `FTP e FC max di Intervals se mancano nel profilo`() {
+        val restOnly = LoadProfile(restHr = 55)
+        assertEquals(LoadBasis.POWER, withComputedLoad(item(ActivityKind.RIDE, np = 200, ftp = 250), restOnly).loadBasis)
+        assertEquals(LoadBasis.HR, withComputedLoad(item(ActivityKind.SWIM, hr = 140, maxHr = 185), restOnly).loadBasis)
+    }
+
+    @Test
+    fun `senza dati si tiene il carico della fonte o l'RPE`() {
+        val fromIntervals = withComputedLoad(item(ActivityKind.RUN, load = 45), LoadProfile())
+        assertEquals(45, fromIntervals.load)
+        assertEquals(LoadBasis.SOURCE, fromIntervals.loadBasis)
+
+        val manual = withComputedLoad(item(ActivityKind.WALK, load = 30, estimated = true, source = ActivitySource.MANUAL), LoadProfile())
+        assertEquals(LoadBasis.RPE, manual.loadBasis)
+    }
+
+    @Test
+    fun `la forza non usa il cardio`() {
+        val a = withComputedLoad(item(ActivityKind.STRENGTH, hr = 130, load = 40, estimated = true, source = ActivitySource.MANUAL), profile)
+        assertEquals(40, a.load)
+        assertEquals(LoadBasis.RPE, a.loadBasis)
     }
 }

@@ -13,6 +13,12 @@ import it.andreaferra.hybridcoach.data.SettingsStore
 import it.andreaferra.hybridcoach.health.DailyRecovery
 import it.andreaferra.hybridcoach.health.HealthRepository
 import it.andreaferra.hybridcoach.health.HealthWorkout
+import it.andreaferra.hybridcoach.hevy.HevyClient
+import it.andreaferra.hybridcoach.hevy.HevyWorkout
+import it.andreaferra.hybridcoach.hevy.averageRpe
+import it.andreaferra.hybridcoach.hevy.durationSec
+import it.andreaferra.hybridcoach.hevy.parseInstant
+import it.andreaferra.hybridcoach.hevy.summaryLine
 import it.andreaferra.hybridcoach.intervals.IntervalsActivity
 import it.andreaferra.hybridcoach.intervals.IntervalsClient
 import it.andreaferra.hybridcoach.mywhoosh.MyWhooshActivity
@@ -42,16 +48,19 @@ data class Summary(
     val days: List<DaySummary>,
     val hrvAvg: Int?,
     val restingHrAvg: Int?,
+    /** Carico aerobico della settimana (tutti gli sport [ActivityKind.endurance]), scala tipo TSS. */
     val weeklyLoad: Int,
+    /** Lo stesso carico diviso per sport (solo quelli presenti). */
+    val weeklyLoadByKind: Map<ActivityKind, Int>,
     val weeklyGymSessions: Int,
-    val weeklyRides: Int,
-    val weeklyOther: Int,
+    /** Sedute aerobiche della settimana (bici, corsa, nuoto, camminata, altro). */
+    val weeklyEndurance: Int,
     /** Prontezza di oggi; null se mancano dati. */
     val readiness: Readiness?,
     /** Punteggio giorno per giorno, dal più vecchio a oggi (null dove mancano dati). */
     val readinessHistory: List<ReadinessPoint>,
     val warnings: List<String>,
-    /** Carico unico bici + palestra: fatica, forma e freschezza per i giorni mostrati (dal più vecchio). */
+    /** Carico unico (sport aerobici + palestra): fatica, forma e freschezza per i giorni mostrati (dal più vecchio). */
     val load: List<LoadPoint> = emptyList(),
     val weeklyStrengthLoad: Int = 0,
     val weeklyTotalLoad: Int = 0,
@@ -70,6 +79,19 @@ private val RIDE_TYPES = setOf(
 /** Tipi Intervals.icu considerati allenamento di forza. */
 private val STRENGTH_TYPES = setOf("WeightTraining")
 
+private val RUN_TYPES = setOf("Run", "VirtualRun", "TrailRun")
+private val SWIM_TYPES = setOf("Swim", "OpenWaterSwim")
+private val WALK_TYPES = setOf("Walk", "Hike")
+
+private fun intervalsKind(type: String?): ActivityKind = when (type) {
+    in RIDE_TYPES -> ActivityKind.RIDE
+    in RUN_TYPES -> ActivityKind.RUN
+    in SWIM_TYPES -> ActivityKind.SWIM
+    in WALK_TYPES -> ActivityKind.WALK
+    in STRENGTH_TYPES -> ActivityKind.STRENGTH
+    else -> ActivityKind.OTHER
+}
+
 /**
  * Mette insieme, giorno per giorno, attività da Intervals.icu, MyWhoosh, Health Connect e inserite a mano
  * (senza doppioni), la palestra registrata nell'app e il recupero (Health Connect + benessere Intervals).
@@ -78,6 +100,7 @@ class SummaryRepository(
     private val health: HealthRepository,
     private val intervals: IntervalsClient,
     private val myWhoosh: MyWhooshClient,
+    private val hevy: HevyClient,
     private val gymDao: GymDao,
     private val manualDao: ManualActivityDao,
     private val settings: SettingsStore,
@@ -91,6 +114,18 @@ class SummaryRepository(
     private val strengthTypes = setOf(
         ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING,
         ExerciseSessionRecord.EXERCISE_TYPE_WEIGHTLIFTING,
+    )
+    private val runTypes = setOf(
+        ExerciseSessionRecord.EXERCISE_TYPE_RUNNING,
+        ExerciseSessionRecord.EXERCISE_TYPE_RUNNING_TREADMILL,
+    )
+    private val swimTypes = setOf(
+        ExerciseSessionRecord.EXERCISE_TYPE_SWIMMING_POOL,
+        ExerciseSessionRecord.EXERCISE_TYPE_SWIMMING_OPEN_WATER,
+    )
+    private val walkTypes = setOf(
+        ExerciseSessionRecord.EXERCISE_TYPE_WALKING,
+        ExerciseSessionRecord.EXERCISE_TYPE_HIKING,
     )
 
     suspend fun build(days: Int = 14): Summary {
@@ -107,7 +142,7 @@ class SummaryRepository(
         val useIntervals = s.intervalsConfigured
 
         if (!useIntervals && !s.myWhooshLoggedIn) {
-            warnings += "Collega Intervals.icu o MyWhoosh nelle Impostazioni per vedere le uscite"
+            warnings += "Collega Intervals.icu o MyWhoosh nelle Impostazioni per vedere le uscite in bici"
         }
 
         // ── Intervals.icu: attività e benessere ──
@@ -132,6 +167,13 @@ class SummaryRepository(
                 }
                 .getOrDefault(emptyList())
         }.orEmpty()
+
+        // ── Hevy (palestra) ──
+        val hevyWorkouts = if (s.hevyConfigured) {
+            runCatching { hevy.workoutsSince(s.hevyApiKey, activitiesFrom.atStartOfDay(zone).toInstant()) }
+                .onFailure { warnings += "Hevy: ${it.message}" }
+                .getOrDefault(emptyList())
+        } else emptyList()
 
         // ── Health Connect: ogni tipo si legge se il suo permesso è concesso ──
         val granted = runCatching { health.grantedPermissions() }.getOrDefault(emptySet())
@@ -158,6 +200,7 @@ class SummaryRepository(
         val allActivities = mergeActivities(
             intervalsActs.mapNotNull { it.toItem() } +
                 mwActs.map { it.toItem() } +
+                hevyWorkouts.mapNotNull { it.toItem() } +
                 hcWorkouts.map { it.toItem() } +
                 manual.map { m ->
                     val date = LocalDate.ofEpochDay(m.epochDay)
@@ -189,15 +232,6 @@ class SummaryRepository(
         }
         val recoveryAllByDay = recoveryAll.associateBy { it.date }
 
-        // ── Carico unico bici + palestra, partendo dai valori Intervals (solo bici) del giorno prima ──
-        val seed = wellnessByDay[activitiesFrom.minusDays(1)]
-        val dailyLoadsCache = dailyLoads(allActivities, gym)
-        val loadAll = loadSeries(
-            dailyLoadsCache, activitiesFrom, today,
-            seedAtl = seed?.atl ?: 0.0, seedCtl = seed?.ctl ?: 0.0,
-        )
-        val loadByDay = loadAll.associateBy { it.date }
-
         // ── Peso: Health Connect, altrimenti Intervals ──
         val hcWeights = runCatching { health.weights(loadDays, granted) }.getOrDefault(emptyMap())
         val weight = (hcWeights.keys + wellness.filter { it.weight != null }.mapNotNull { wellnessDate(it.id) })
@@ -206,8 +240,35 @@ class SummaryRepository(
             .mapNotNull { d -> (hcWeights[d] ?: wellnessByDay[d]?.weight)?.let { WeightPoint(d, it) } }
         val recovery = recoveryAll.filter { !it.date.isBefore(from) }
 
-        val activitiesByDay = allActivities.groupBy { it.date }
+        // ── Carico su scala unica: bici da potenza, altri sport da cardio (vedi Load.kt) ──
+        // FC a riposo: media personale dei giorni con dato (più stabile del valore di un giorno)
+        val profile = LoadProfile(
+            ftpW = s.ftpW,
+            maxHr = s.maxHr,
+            restHr = recoveryAll.mapNotNull { it.restingHr }.takeIf { it.isNotEmpty() }?.average()?.roundToInt(),
+        )
+        val activitiesWithLoad = allActivities.map { withComputedLoad(it, profile) }
+        if (activitiesWithLoad.any { it.kind.endurance && it.kind != ActivityKind.RIDE && it.avgHr != null && it.loadBasis != LoadBasis.HR }) {
+            warnings += "Imposta la FC massima nel Profilo atleta per calcolare il carico di corsa, nuoto e camminata"
+        }
+
+        // ── Carico unico (sport aerobici + forza): fatica e forma giorno per giorno ──
+        // Si parte dai valori Intervals del giorno prima della finestra, per non partire da zero.
+        val seed = wellnessByDay[activitiesFrom.minusDays(1)]
+        val dailyLoadsCache = dailyLoads(activitiesWithLoad, gym)
+        val loadAll = loadSeries(
+            dailyLoadsCache, activitiesFrom, today,
+            seedAtl = seed?.atl ?: 0.0, seedCtl = seed?.ctl ?: 0.0,
+        )
+        val loadByDay = loadAll.associateBy { it.date }
+
+        val activitiesByDay = activitiesWithLoad.groupBy { it.date }
         val gymByDay = gym.groupBy { LocalDate.ofEpochDay(it.epochDay) }
+        // Esercizi da Hevy, per giorno: si mostrano sempre, anche se tra i doppioni ha vinto la seduta dell'orologio
+        val hevyLinesByDay = hevyWorkouts
+            .mapNotNull { w -> parseInstant(w.startTime)?.let { it.atZone(zone).toLocalDate() to w } }
+            .groupBy({ it.first }, { it.second })
+            .mapValues { (_, ws) -> ws.flatMap { w -> w.exercises.sortedBy { it.index ?: 0.0 }.map { it.summaryLine() } } }
 
         val daySummaries = (0 until days).map { offset ->
             val d = today.minusDays(offset.toLong())
@@ -216,13 +277,13 @@ class SummaryRepository(
                 activities = activitiesByDay[d].orEmpty(),
                 gym = gymByDay[d].orEmpty().map { e ->
                     "${e.exercise} ${e.sets}x${e.reps}" + (e.weightKg?.let { " @ $it kg" } ?: "")
-                },
+                } + hevyLinesByDay[d].orEmpty(),
                 recovery = recoveryAllByDay[d],
             )
         }
 
         // Giorni con forza: palestra registrata nell'app o seduta di forza da qualsiasi fonte
-        val strengthDays = (gymByDay.keys + allActivities.filter { it.kind == ActivityKind.STRENGTH }.map { it.date }).toSet()
+        val strengthDays = (gymByDay.keys + hevyLinesByDay.keys + activitiesWithLoad.filter { it.kind == ActivityKind.STRENGTH }.map { it.date }).toSet()
 
         // Prontezza di un giorno: medie personali sui 14 giorni precedenti, come per oggi
         fun readinessFor(d: LocalDate): Readiness? {
@@ -250,14 +311,16 @@ class SummaryRepository(
         }
 
         val lastWeek = today.minusDays(6)
-        val week = allActivities.filter { !it.date.isBefore(lastWeek) }
+        val week = activitiesWithLoad.filter { !it.date.isBefore(lastWeek) }
+        val enduranceWeek = week.filter { it.kind.endurance }
         return Summary(
             days = daySummaries,
             hrvAvg = recovery.mapNotNull { it.hrvMs }.takeIf { it.isNotEmpty() }?.average()?.roundToInt(),
             restingHrAvg = recovery.mapNotNull { it.restingHr }.takeIf { it.isNotEmpty() }?.average()?.roundToInt(),
-            weeklyRides = week.count { it.kind == ActivityKind.RIDE },
-            weeklyOther = week.count { it.kind == ActivityKind.OTHER },
-            weeklyLoad = week.filter { it.kind == ActivityKind.RIDE }.sumOf { it.load ?: 0 },
+            weeklyEndurance = enduranceWeek.size,
+            weeklyLoad = enduranceWeek.sumOf { it.load ?: 0 },
+            weeklyLoadByKind = enduranceWeek.groupBy { it.kind }.mapValues { (_, l) -> l.sumOf { it.load ?: 0 } }
+                .filterValues { it > 0 },
             weeklyGymSessions = strengthDays.count { !it.isBefore(lastWeek) },
             readiness = readinessFor(today),
             readinessHistory = readinessHistory,
@@ -278,11 +341,7 @@ class SummaryRepository(
         val start = startDateLocal?.let { runCatching { LocalDateTime.parse(it.take(19)) }.getOrNull() } ?: return null
         return ActivityItem(
             source = ActivitySource.INTERVALS,
-            kind = when (type) {
-                in RIDE_TYPES -> ActivityKind.RIDE
-                in STRENGTH_TYPES -> ActivityKind.STRENGTH
-                else -> ActivityKind.OTHER
-            },
+            kind = intervalsKind(type),
             date = start.toLocalDate(),
             start = start,
             title = if (type in RIDE_TYPES) name ?: "Uscita" else intervalsTypeName(type) ?: name ?: "Attività",
@@ -293,6 +352,9 @@ class SummaryRepository(
             avgW = avgWatts,
             avgHr = avgHr,
             preferredName = name?.startsWith("MyWhoosh") == true,
+            ftpW = ftp,
+            athleteMaxHr = athleteMaxHr,
+            athleteRestHr = restingHr,
         )
     }
 
@@ -311,10 +373,30 @@ class SummaryRepository(
         )
     }
 
+    /** Seduta Hevy come attività di forza; carico ≈ da durata e RPE medio delle serie, se l'utente lo segna. */
+    private fun HevyWorkout.toItem(): ActivityItem? {
+        val start = parseInstant(startTime)?.let { LocalDateTime.ofInstant(it, zone) } ?: return null
+        val dur = durationSec()
+        val rpe = averageRpe()
+        return ActivityItem(
+            source = ActivitySource.HEVY,
+            kind = ActivityKind.STRENGTH,
+            date = start.toLocalDate(),
+            start = start,
+            title = title?.takeIf { it.isNotBlank() } ?: "Palestra",
+            durationSec = dur,
+            load = if (dur != null && rpe != null) estimatedLoad(dur / 60, rpe) else null,
+            loadEstimated = true,
+        )
+    }
+
     private fun HealthWorkout.toItem(): ActivityItem = ActivityItem(
         source = ActivitySource.HEALTH_CONNECT,
         kind = when (type) {
             in cyclingTypes -> ActivityKind.RIDE
+            in runTypes -> ActivityKind.RUN
+            in swimTypes -> ActivityKind.SWIM
+            in walkTypes -> ActivityKind.WALK
             in strengthTypes -> ActivityKind.STRENGTH
             else -> ActivityKind.OTHER
         },
@@ -322,11 +404,13 @@ class SummaryRepository(
         start = start,
         title = title?.takeIf { it.isNotBlank() } ?: exerciseName(type),
         durationSec = (durationMin * 60).toInt(),
+        avgHr = avgHr,
     )
 
     private fun intervalsTypeName(type: String?): String? = when (type) {
         "WeightTraining" -> "Pesi"
         "Run", "VirtualRun", "TrailRun" -> "Corsa"
+        "OpenWaterSwim" -> "Nuoto in acque libere"
         "Walk" -> "Camminata"
         "Hike" -> "Escursione"
         "Swim" -> "Nuoto"
@@ -338,6 +422,8 @@ class SummaryRepository(
         ExerciseSessionRecord.EXERCISE_TYPE_BIKING -> "Bici"
         ExerciseSessionRecord.EXERCISE_TYPE_BIKING_STATIONARY -> "Rulli"
         ExerciseSessionRecord.EXERCISE_TYPE_RUNNING -> "Corsa"
+        ExerciseSessionRecord.EXERCISE_TYPE_RUNNING_TREADMILL -> "Tapis roulant"
+        ExerciseSessionRecord.EXERCISE_TYPE_SWIMMING_OPEN_WATER -> "Nuoto in acque libere"
         ExerciseSessionRecord.EXERCISE_TYPE_WALKING -> "Camminata"
         ExerciseSessionRecord.EXERCISE_TYPE_HIKING -> "Escursione"
         ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING -> "Forza"

@@ -15,14 +15,28 @@ import kotlin.math.roundToInt
  * Funzioni pure: testate in ActivitiesTest.
  */
 
+/**
+ * Tipo di attività. [endurance] = sport aerobico: il carico si calcola dal cardio (o dalla potenza per la bici)
+ * e si somma nel carico aerobico. I nomi sono salvati nel DB per le attività manuali: non rinominarli.
+ */
 @Serializable
-enum class ActivityKind { RIDE, STRENGTH, OTHER }
+enum class ActivityKind(val label: String, val endurance: Boolean) {
+    RIDE("Bici", true),
+    RUN("Corsa", true),
+    SWIM("Nuoto", true),
+    WALK("Camminata", true),
+    STRENGTH("Forza", false),
+    /** Altri sport aerobici (canoa, sci di fondo, ellittica…): contano col cardio come gli altri. */
+    OTHER("Altro", true),
+}
 
 /** Fonti in ordine di preferenza a parità di dati: Intervals ha il carico calcolato, il manuale è l'ultima scelta. */
 @Serializable
 enum class ActivitySource(val label: String, val rank: Int) {
     INTERVALS("Intervals", 4),
     MYWHOOSH("MyWhoosh", 3),
+    /** Hevy (palestra): tra i doppioni di forza vince sull'orologio, perché porta gli esercizi. */
+    HEVY("Hevy", 3),
     HEALTH_CONNECT("Health Connect", 2),
     MANUAL("Manuale", 1),
 }
@@ -43,6 +57,12 @@ data class ActivityItem(
     val avgW: Int? = null,
     val avgHr: Int? = null,
     val loadEstimated: Boolean = false,
+    /** Come è stato calcolato [load]: lo imposta [withComputedLoad]. */
+    val loadBasis: LoadBasis? = null,
+    /** FTP, FC max e FC a riposo dell'atleta come le conosce la fonte (Intervals): riserva se mancano nelle impostazioni. */
+    val ftpW: Int? = null,
+    val athleteMaxHr: Int? = null,
+    val athleteRestHr: Int? = null,
     /** Per Intervals: il nome inizia con "MyWhoosh" (copia caricata da MyWhoosh, con il nome del percorso). */
     val preferredName: Boolean = false,
 )

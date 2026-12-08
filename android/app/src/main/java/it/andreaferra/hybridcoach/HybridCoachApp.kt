@@ -5,6 +5,7 @@ import android.content.Context
 import it.andreaferra.hybridcoach.data.GymDatabase
 import it.andreaferra.hybridcoach.data.SettingsStore
 import it.andreaferra.hybridcoach.health.HealthRepository
+import it.andreaferra.hybridcoach.hevy.HevyClient
 import it.andreaferra.hybridcoach.intervals.IntervalsClient
 import it.andreaferra.hybridcoach.mywhoosh.MyWhooshClient
 import it.andreaferra.hybridcoach.summary.SummaryRepository
@@ -36,7 +37,8 @@ class AppContainer(val context: Context) {
     val health = HealthRepository(context)
     val intervals = IntervalsClient(http)
     val myWhoosh = MyWhooshClient(http)
-    val summary = SummaryRepository(health, intervals, myWhoosh, gymDao, manualDao, settings)
+    val hevy = HevyClient(http)
+    val summary = SummaryRepository(health, intervals, myWhoosh, hevy, gymDao, manualDao, settings)
     val refresher = RefreshService(context, summary, SummaryCache(context))
     val backup = BackupRepository(context, gymDao, manualDao, templateDao, settings)
     val updates = UpdateChecker(http)

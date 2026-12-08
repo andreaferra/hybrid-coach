@@ -25,6 +25,10 @@ data class IntervalsActivity(
     @SerialName("icu_weighted_avg_watts") val normalizedWatts: Int? = null,
     @SerialName("average_heartrate") val avgHr: Int? = null,
     @SerialName("icu_intensity") val intensity: Double? = null,
+    /** FTP e FC dell'atleta al momento dell'attività, come impostate su Intervals (possono mancare). */
+    @SerialName("icu_ftp") val ftp: Int? = null,
+    @SerialName("athlete_max_hr") val athleteMaxHr: Int? = null,
+    @SerialName("icu_resting_hr") val restingHr: Int? = null,
 )
 
 /** Una giornata di benessere su Intervals.icu (id = data "2026-12-08"). HRV e sonno arrivano dal Garmin. */

@@ -10,6 +10,7 @@ import android.content.Context
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.ExerciseSessionRecord
+import androidx.health.connect.client.records.HeartRateRecord
 import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
 import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.RestingHeartRateRecord
@@ -42,6 +43,8 @@ data class HealthWorkout(
     val durationMin: Long,
     /** App che ha scritto il dato (es. com.garmin.android.apps.connectmobile). */
     val source: String,
+    /** FC media durante la seduta (campioni HeartRateRecord nell'intervallo); null senza permesso o dati. */
+    val avgHr: Int? = null,
 )
 
 /** Riga della diagnostica: quanti record di un tipo ci sono e da quali app arrivano. */
@@ -53,6 +56,7 @@ class HealthRepository(private val context: Context) {
     /** Tipi letti dall'app, con un nome leggibile. Tenere allineato con i permessi nel manifest. */
     private val types: Map<KClass<out Record>, String> = linkedMapOf(
         ExerciseSessionRecord::class to "Allenamenti",
+        HeartRateRecord::class to "Frequenza cardiaca",
         HeartRateVariabilityRmssdRecord::class to "HRV",
         RestingHeartRateRecord::class to "FC a riposo",
         SleepSessionRecord::class to "Sonno",
@@ -134,7 +138,14 @@ class HealthRepository(private val context: Context) {
         if (!granted.canRead(ExerciseSessionRecord::class)) return emptyList()
         val zone = ZoneId.systemDefault()
         val start = LocalDate.now(zone).minusDays(days.toLong() - 1).atStartOfDay(zone).toInstant()
-        return read(ExerciseSessionRecord::class, start, Instant.now()).map {
+        val end = Instant.now()
+        // Campioni di FC del periodo, letti una volta sola e poi divisi per seduta.
+        // Senza permesso la seduta arriva lo stesso, solo senza FC media.
+        val hrSamples = if (granted.canRead(HeartRateRecord::class)) {
+            runCatching { read(HeartRateRecord::class, start, end).flatMap { it.samples } }.getOrDefault(emptyList())
+        } else emptyList()
+        return read(ExerciseSessionRecord::class, start, end).map {
+            val inSession = hrSamples.filter { s -> !s.time.isBefore(it.startTime) && s.time.isBefore(it.endTime) }
             HealthWorkout(
                 date = it.startTime.atZone(zone).toLocalDate(),
                 start = it.startTime.atZone(zone).toLocalDateTime(),
@@ -142,6 +153,7 @@ class HealthRepository(private val context: Context) {
                 title = it.title,
                 durationMin = Duration.between(it.startTime, it.endTime).toMinutes(),
                 source = it.metadata.dataOrigin.packageName,
+                avgHr = inSession.takeIf { l -> l.isNotEmpty() }?.map { s -> s.beatsPerMinute }?.average()?.toInt(),
             )
         }
     }
@@ -166,6 +178,7 @@ class HealthRepository(private val context: Context) {
     // Kotlin non riesce a chiamare read<T> con un KClass<out Record> generico: si elencano i tipi a mano.
     private suspend fun readAny(type: KClass<out Record>, start: Instant, end: Instant): List<Record> = when (type) {
         ExerciseSessionRecord::class -> read(ExerciseSessionRecord::class, start, end)
+        HeartRateRecord::class -> read(HeartRateRecord::class, start, end)
         HeartRateVariabilityRmssdRecord::class -> read(HeartRateVariabilityRmssdRecord::class, start, end)
         RestingHeartRateRecord::class -> read(RestingHeartRateRecord::class, start, end)
         SleepSessionRecord::class -> read(SleepSessionRecord::class, start, end)

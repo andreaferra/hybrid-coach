@@ -2,6 +2,7 @@ package it.andreaferra.hybridcoach.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -12,13 +13,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -71,12 +77,13 @@ fun HybridCoachTheme(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = DarkColors, content = content)
 }
 
-/** Riquadro standard: angoli arrotondati, bordo sottile, titolo facoltativo con icona. */
+/** Riquadro standard: angoli arrotondati, bordo sottile, titolo facoltativo con icona e spiegazione ⓘ. */
 @Composable
 fun HcCard(
     modifier: Modifier = Modifier,
     title: String? = null,
     icon: ImageVector? = null,
+    help: HelpText? = null,
     trailing: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -100,6 +107,7 @@ fun HcCard(
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.weight(1f),
                     )
+                    if (help != null) InfoButton(help)
                     trailing?.invoke()
                 }
             }
@@ -108,31 +116,48 @@ fun HcCard(
     }
 }
 
-/** Riquadro piccolo con un numero grande e un'etichetta (per le statistiche). */
+/**
+ * Riquadro piccolo con un numero grande e un'etichetta (per le statistiche).
+ * Con [help] l'etichetta ha una ⓘ e tutto il riquadro si può toccare per leggere la spiegazione.
+ */
 @Composable
-fun StatTile(value: String, label: String, modifier: Modifier = Modifier, valueColor: Color = HcColors.Text, sub: String? = null) {
+fun StatTile(
+    value: String, label: String, modifier: Modifier = Modifier, valueColor: Color = HcColors.Text,
+    sub: String? = null, help: HelpText? = null,
+) {
+    var open by remember { mutableStateOf(false) }
     Column(
         modifier
             .background(HcColors.Tile, RoundedCornerShape(14.dp))
+            .then(if (help != null) Modifier.clickable { open = true } else Modifier)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         Text(value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = valueColor)
-        Text(label, style = MaterialTheme.typography.labelMedium, color = HcColors.Muted)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(label, style = MaterialTheme.typography.labelMedium, color = HcColors.Muted)
+            if (help != null) {
+                Spacer(Modifier.width(4.dp))
+                Icon(Icons.Outlined.Info, contentDescription = null, tint = HcColors.Muted, modifier = Modifier.size(12.dp))
+            }
+        }
         if (sub != null) Text(sub, style = MaterialTheme.typography.labelSmall, color = HcColors.Muted)
     }
+    if (open && help != null) HelpDialog(help) { open = false }
 }
 
-/** Titolo di sezione tra un riquadro e l'altro. */
+/** Titolo di sezione tra un riquadro e l'altro, con spiegazione ⓘ facoltativa. */
 @Composable
-fun SectionTitle(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text.uppercase(),
-        style = MaterialTheme.typography.labelLarge,
-        color = HcColors.Muted,
-        fontWeight = FontWeight.SemiBold,
-        modifier = modifier.padding(top = 8.dp, start = 4.dp),
-    )
+fun SectionTitle(text: String, modifier: Modifier = Modifier, help: HelpText? = null) {
+    Row(modifier.padding(top = 8.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text.uppercase(),
+            style = MaterialTheme.typography.labelLarge,
+            color = HcColors.Muted,
+            fontWeight = FontWeight.SemiBold,
+        )
+        if (help != null) InfoButton(help)
+    }
 }
 
 /**
