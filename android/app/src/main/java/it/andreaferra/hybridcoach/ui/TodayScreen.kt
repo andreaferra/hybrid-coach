@@ -16,6 +16,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DirectionsBike
 import androidx.compose.material.icons.filled.DirectionsRun
 import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.DirectionsWalk
+import androidx.compose.material.icons.filled.Pool
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CalendarMonth
@@ -118,16 +120,22 @@ fun TodayScreen(vm: TodayViewModel, exportVm: ExportViewModel) {
 
 @Composable
 private fun WeekCard(summary: Summary) {
-    val total = summary.weeklyRides + summary.weeklyGymSessions + summary.weeklyOther
+    val total = summary.weeklyEndurance + summary.weeklyGymSessions
     HcCard(title = "Ultimi 7 giorni", icon = Icons.Outlined.CalendarMonth) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             StatTile("$total", "allenamenti", Modifier.weight(1f), valueColor = HcColors.Accent)
-            StatTile("${summary.weeklyRides}", "bici", Modifier.weight(1f))
+            StatTile("${summary.weeklyEndurance}", "aerobici", Modifier.weight(1f))
             StatTile("${summary.weeklyGymSessions}", "forza", Modifier.weight(1f))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatTile("${summary.weeklyLoad}", "carico bici", Modifier.weight(1f))
-            StatTile("${summary.weeklyOther}", "altro", Modifier.weight(1f))
+            StatTile("${summary.weeklyLoad}", "carico aerobico", Modifier.weight(1f))
+        }
+        // Ripartizione del carico per sport, solo se ce n'è più di uno
+        if (summary.weeklyLoadByKind.size > 1) {
+            Text(
+                summary.weeklyLoadByKind.entries.sortedByDescending { it.value }.joinToString("  ·  ") { "${it.key.label} ${it.value}" },
+                style = MaterialTheme.typography.labelMedium, color = HcColors.Muted,
+            )
         }
     }
 }
@@ -198,16 +206,26 @@ private fun DayCard(day: DaySummary, summary: Summary) {
 private fun ActivityRow(a: ActivityItem) {
     val (icon, color) = when (a.kind) {
         ActivityKind.RIDE -> Icons.Filled.DirectionsBike to HcColors.Accent
+        ActivityKind.RUN -> Icons.Filled.DirectionsRun to HcColors.Accent
+        ActivityKind.SWIM -> Icons.Filled.Pool to HcColors.Accent
+        ActivityKind.WALK -> Icons.Filled.DirectionsWalk to HcColors.Accent
         ActivityKind.STRENGTH -> Icons.Filled.FitnessCenter to HcColors.Accent2
         ActivityKind.OTHER -> Icons.Filled.DirectionsRun to HcColors.Muted
     }
     val metrics = buildList {
         a.durationSec?.let { add("${it / 60} min") }
         a.distanceM?.takeIf { it > 0 }?.let { add("${(it / 1000).roundToInt()} km") }
-        a.load?.let { add(if (a.loadEstimated) "carico ≈$it" else "carico $it") }
+        a.load?.let { add(loadText(a, it)) }
         (a.normalizedW?.let { "NP $it W" } ?: a.avgW?.let { "$it W medi" })?.let { add(it) }
+        a.avgHr?.let { add("FC $it") }
     }.joinToString(" · ")
     ActivityLine(icon, color, a.title, metrics, a.source.short())
+}
+
+/** "carico 63 (potenza)", "carico ≈40 (RPE)": si vede sempre da dove arriva il numero. */
+private fun loadText(a: ActivityItem, load: Int): String {
+    val value = if (a.loadEstimated) "≈$load" else "$load"
+    return "carico $value" + (a.loadBasis?.let { " (${it.label})" } ?: "")
 }
 
 private fun ActivitySource.short() = when (this) {

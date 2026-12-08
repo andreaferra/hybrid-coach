@@ -1,6 +1,8 @@
 package it.andreaferra.hybridcoach.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -88,7 +90,7 @@ fun GymScreen(vm: GymViewModel) {
 
 // ── Attività manuali ──
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun ManualActivitiesTab(vm: GymViewModel) {
     val list by vm.manual.collectAsStateWithLifecycle()
@@ -110,7 +112,8 @@ private fun ManualActivitiesTab(vm: GymViewModel) {
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             HcCard(title = "Nuova attività", icon = Icons.Outlined.AddCircleOutline) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // FlowRow va a capo quando i tipi non stanno su una riga
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     ActivityKind.entries.forEach { k -> HcChip(kindLabel(k), kind == k) { kind = k } }
                 }
                 OutlinedTextField(title, { title = it }, label = { Text("Nome (facoltativo)") }, singleLine = true, modifier = Modifier.fillMaxWidth())

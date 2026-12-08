@@ -3,6 +3,7 @@ package it.andreaferra.hybridcoach.data
 import android.content.Context
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -19,6 +20,10 @@ data class UserSettings(
     val goal: String = "",
     val myWhooshEmail: String = "",
     val myWhooshLoggedIn: Boolean = false,
+    /** Per il carico bici da potenza. Null = si usa quella di Intervals, se c'è. */
+    val ftpW: Int? = null,
+    /** Per il carico da cardio. Null = si usa quella di Intervals, se c'è. */
+    val maxHr: Int? = null,
 ) {
     val intervalsConfigured get() = intervalsAthleteId.isNotBlank() && intervalsApiKey.isNotBlank()
 }
@@ -42,6 +47,8 @@ class SettingsStore(private val context: Context) {
         val mwTokenEnc = stringPreferencesKey("mywhoosh_token_enc")
         val mwWhooshId = stringPreferencesKey("mywhoosh_whoosh_id")
         val mwDeviceId = stringPreferencesKey("mywhoosh_device_id")
+        val ftp = intPreferencesKey("ftp_w")
+        val maxHr = intPreferencesKey("max_hr")
     }
 
     val settings: Flow<UserSettings> = context.dataStore.data.map { it.toSettings() }
@@ -61,6 +68,14 @@ class SettingsStore(private val context: Context) {
                 it[Keys.apiKeyEnc] = SecretBox.encrypt(newApiKey.trim())
                 it.remove(Keys.apiKeyPlain)
             }
+        }
+    }
+
+    /** Profilo atleta per il calcolo del carico; null = cancella il valore (si torna a quello di Intervals). */
+    suspend fun saveProfile(ftpW: Int?, maxHr: Int?) {
+        context.dataStore.edit {
+            if (ftpW != null) it[Keys.ftp] = ftpW else it.remove(Keys.ftp)
+            if (maxHr != null) it[Keys.maxHr] = maxHr else it.remove(Keys.maxHr)
         }
     }
 
@@ -110,5 +125,7 @@ class SettingsStore(private val context: Context) {
         goal = this[Keys.goal] ?: "",
         myWhooshEmail = this[Keys.mwEmail] ?: "",
         myWhooshLoggedIn = this[Keys.mwTokenEnc] != null,
+        ftpW = this[Keys.ftp],
+        maxHr = this[Keys.maxHr],
     )
 }

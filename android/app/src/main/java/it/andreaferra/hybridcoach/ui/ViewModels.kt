@@ -132,11 +132,7 @@ class GymViewModel(private val c: AppContainer) : ViewModel() {
     }
 }
 
-fun kindLabel(kind: ActivityKind) = when (kind) {
-    ActivityKind.RIDE -> "Bici"
-    ActivityKind.STRENGTH -> "Forza"
-    ActivityKind.OTHER -> "Altro"
-}
+fun kindLabel(kind: ActivityKind) = kind.label
 
 class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     val settings: StateFlow<UserSettings> =
@@ -145,6 +141,16 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     /** [newApiKey] vuota = mantiene quella già salvata (cifrata). */
     fun save(athleteId: String, goal: String, newApiKey: String) {
         viewModelScope.launch { c.settings.saveSettings(athleteId, goal, newApiKey) }
+    }
+
+    /** Valori fuori da intervalli plausibili si scartano (= non impostati). */
+    fun saveProfile(ftp: String, maxHr: String) {
+        viewModelScope.launch {
+            c.settings.saveProfile(
+                ftpW = ftp.trim().toIntOrNull()?.takeIf { it in 50..600 },
+                maxHr = maxHr.trim().toIntOrNull()?.takeIf { it in 120..230 },
+            )
+        }
     }
 
     fun clearApiKey() {

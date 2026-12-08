@@ -13,6 +13,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DirectionsBike
 import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.MonitorHeart
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.ShowChart
@@ -51,11 +52,18 @@ fun SettingsScreen(vm: SettingsViewModel, exportVm: ExportViewModel) {
     var loaded by rememberSaveable { mutableStateOf(false) }
     var mwEmail by rememberSaveable { mutableStateOf("") }
     var mwPassword by rememberSaveable { mutableStateOf("") }
+    var ftp by rememberSaveable { mutableStateOf("") }
+    var maxHr by rememberSaveable { mutableStateOf("") }
+    var profileLoaded by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(saved) {
         if (!loaded && (saved.intervalsAthleteId.isNotBlank() || saved.goal.isNotBlank() || saved.myWhooshEmail.isNotBlank())) {
             athleteId = saved.intervalsAthleteId; goal = saved.goal; mwEmail = saved.myWhooshEmail
             loaded = true
+        }
+        if (!profileLoaded && (saved.ftpW != null || saved.maxHr != null)) {
+            ftp = saved.ftpW?.toString().orEmpty(); maxHr = saved.maxHr?.toString().orEmpty()
+            profileLoaded = true
         }
     }
 
@@ -127,6 +135,26 @@ fun SettingsScreen(vm: SettingsViewModel, exportVm: ExportViewModel) {
         HcCard(title = "Obiettivo", icon = Icons.Outlined.Flag) {
             OutlinedTextField(goal, { goal = it }, label = { Text("Es. granfondo a maggio, più forza nelle gambe") }, modifier = Modifier.fillMaxWidth())
             Button(onClick = { vm.save(athleteId, goal, "") }) { Text("Salva") }
+        }
+
+        // ── Profilo atleta: serve al calcolo del carico ──
+        HcCard(title = "Profilo atleta", icon = Icons.Outlined.MonitorHeart) {
+            Text(
+                "Carico: la bici usa la potenza (FTP), gli altri sport il cardio (FC massima; la FC a riposo è la tua media). " +
+                    "Lascia vuoto per usare i valori di Intervals.icu.",
+                style = MaterialTheme.typography.bodySmall, color = HcColors.Muted,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    ftp, { ftp = it.filter(Char::isDigit).take(3) }, label = { Text("FTP (W)") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f),
+                )
+                OutlinedTextField(
+                    maxHr, { maxHr = it.filter(Char::isDigit).take(3) }, label = { Text("FC max (bpm)") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f),
+                )
+            }
+            Button(onClick = { vm.saveProfile(ftp, maxHr) }) { Text("Salva") }
         }
 
         // ── Export per AI (usa l'obiettivo salvato) ──

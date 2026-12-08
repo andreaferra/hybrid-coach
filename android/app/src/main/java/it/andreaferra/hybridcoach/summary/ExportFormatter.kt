@@ -23,7 +23,7 @@ fun exportMarkdown(summary: Summary, goal: String, generatedOn: LocalDate, quest
 
     appendLine("# Dati di allenamento – Hybrid Coach")
     appendLine()
-    appendLine("Sono un ciclista amatoriale che fa anche palestra (forza). Qui sotto i miei dati degli ultimi ${days.size} giorni" +
+    appendLine("Sono uno sportivo amatoriale che fa sport aerobici (bici, corsa, nuoto, camminata…) e palestra (forza). Qui sotto i miei dati degli ultimi ${days.size} giorni" +
         (if (from != null && to != null) " (${from.format(dateFmt)} – ${to.format(dateFmt)})" else "") + ", esportati il ${generatedOn.format(dateFmt)}.")
     appendLine()
 
@@ -32,8 +32,10 @@ fun exportMarkdown(summary: Summary, goal: String, generatedOn: LocalDate, quest
     appendLine()
 
     appendLine("## Ultimi 7 giorni")
-    appendLine("- Allenamenti: ${summary.weeklyRides + summary.weeklyGymSessions + summary.weeklyOther} (bici ${summary.weeklyRides}, giorni di forza ${summary.weeklyGymSessions}, altro ${summary.weeklyOther})")
-    appendLine("- Carico bici (TSS/training load): ${summary.weeklyLoad}")
+    appendLine("- Allenamenti: ${summary.weeklyEndurance + summary.weeklyGymSessions} (aerobici ${summary.weeklyEndurance}, giorni di forza ${summary.weeklyGymSessions})")
+    appendLine("- Carico aerobico (scala tipo TSS, 1 h alla soglia ≈ 100): ${summary.weeklyLoad}" +
+        summary.weeklyLoadByKind.takeIf { it.isNotEmpty() }
+            ?.entries?.sortedByDescending { it.value }?.joinToString(", ", " (", ")") { "${it.key.label.lowercase()} ${it.value}" }.orEmpty())
     summary.hrvAvg?.let { appendLine("- HRV media del periodo: $it ms") }
     summary.restingHrAvg?.let { appendLine("- FC a riposo media del periodo: $it bpm") }
     appendLine()
@@ -60,22 +62,20 @@ fun exportMarkdown(summary: Summary, goal: String, generatedOn: LocalDate, quest
     if (activities.isEmpty()) {
         appendLine("Nessuna attività registrata.")
     } else {
-        appendLine("| Data | Ora | Tipo | Nome | Durata min | Km | Carico | NP W | Pot. media W | FC media | Fonte |")
-        appendLine("|---|---|---|---|---|---|---|---|---|---|---|")
+        appendLine("| Data | Ora | Tipo | Nome | Durata min | Km | Carico | Calcolo | NP W | Pot. media W | FC media | Fonte |")
+        appendLine("|---|---|---|---|---|---|---|---|---|---|---|---|")
         activities.forEach { a ->
-            val kind = when (a.kind) {
-                ActivityKind.RIDE -> "Bici"
-                ActivityKind.STRENGTH -> "Forza"
-                ActivityKind.OTHER -> "Altro"
-            }
+            val kind = a.kind.label
             val load = a.load?.let { if (a.loadEstimated) "≈$it" else "$it" } ?: ""
+            val basis = if (a.load != null) a.loadBasis?.label.orEmpty() else ""
             appendLine(
                 "| ${a.date.format(dateFmt)} | ${a.start?.let { "%02d:%02d".format(it.hour, it.minute) } ?: ""} | $kind | ${a.title.cell()} | " +
-                    "${a.durationSec?.let { it / 60 } ?: ""} | ${a.distanceM?.takeIf { it > 0 }?.let { fmt1(it / 1000) } ?: ""} | $load | " +
+                    "${a.durationSec?.let { it / 60 } ?: ""} | ${a.distanceM?.takeIf { it > 0 }?.let { fmt1(it / 1000) } ?: ""} | $load | $basis | " +
                     "${a.normalizedW ?: ""} | ${a.avgW ?: ""} | ${a.avgHr ?: ""} | ${a.source.label} |"
             )
         }
-        if (activities.any { it.loadEstimated }) appendLine("\n≈ = carico stimato da durata e fatica percepita (RPE).")
+        appendLine("\nCalcolo del carico: potenza = TSS da NP/FTP (solo bici); cardio = hrTSS dalla FC media; " +
+            "RPE = stima da durata e fatica percepita (≈); fonte = valore di Intervals.icu.")
     }
     appendLine()
 
@@ -105,7 +105,7 @@ fun exportMarkdown(summary: Summary, goal: String, generatedOn: LocalDate, quest
     appendLine(
         question?.takeIf { it.isNotBlank() }
             ?: "Analizza questi dati rispetto al mio obiettivo: com'è andato il periodo, carico e recupero sono equilibrati " +
-            "tra bici e palestra, e cosa mi consigli per i prossimi 7 giorni?"
+            "tra sport aerobici e palestra, e cosa mi consigli per i prossimi 7 giorni?"
     )
 }
 
