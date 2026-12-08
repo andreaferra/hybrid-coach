@@ -25,6 +25,8 @@ data class Summary(
     val restingHrAvg: Int?,
     val weeklyLoad: Int,
     val weeklyGymSessions: Int,
+    val weeklyRides: Int,
+    val weeklyOther: Int,
     val warnings: List<String>,
 )
 
@@ -124,6 +126,10 @@ class SummaryRepository(
             days = daySummaries,
             hrvAvg = recovery.mapNotNull { it.hrvMs }.takeIf { it.isNotEmpty() }?.average()?.roundToInt(),
             restingHrAvg = recovery.mapNotNull { it.restingHr }.takeIf { it.isNotEmpty() }?.average()?.roundToInt(),
+            weeklyRides = rides.count { a -> a.startLocal()?.toLocalDate()?.let { !it.isBefore(lastWeek) } == true },
+            weeklyOther = intervalsOther.count { a ->
+                a.type !in STRENGTH_TYPES && a.startLocal()?.toLocalDate()?.let { !it.isBefore(lastWeek) } == true
+            } + healthWorkouts.count { it.type !in strengthTypes && !it.date.isBefore(lastWeek) },
             weeklyLoad = rides.filter { a -> a.startLocal()?.toLocalDate()?.let { !it.isBefore(lastWeek) } == true }
                 .sumOf { it.trainingLoad ?: 0 },
             // Giorni con forza: registrata nell'app, oppure arrivata da Garmin (Intervals o Health Connect)

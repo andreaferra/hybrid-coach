@@ -89,7 +89,13 @@ private fun WeekCard(summary: Summary) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Ultimi 7 giorni", style = MaterialTheme.typography.titleMedium)
-            Text("Carico bici: ${summary.weeklyLoad} · Sedute palestra: ${summary.weeklyGymSessions}")
+            val total = summary.weeklyRides + summary.weeklyGymSessions + summary.weeklyOther
+            Text("Allenamenti: $total", style = MaterialTheme.typography.headlineSmall)
+            Text(
+                "🚴 ${summary.weeklyRides} bici · 🏋 ${summary.weeklyGymSessions} forza" +
+                    (if (summary.weeklyOther > 0) " · ${summary.weeklyOther} altro" else "")
+            )
+            Text("Carico bici: ${summary.weeklyLoad}", style = MaterialTheme.typography.bodySmall)
             Text("Oggi", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
             Text(
                 listOfNotNull(
