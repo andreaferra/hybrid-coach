@@ -1,0 +1,50 @@
+package it.andreaferra.hybridcoach.intervals
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import okhttp3.Credentials
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.IOException
+import java.time.LocalDate
+
+@Serializable
+data class IntervalsActivity(
+    val id: String,
+    val name: String? = null,
+    val type: String? = null,
+    @SerialName("start_date_local") val startDateLocal: String? = null,
+    @SerialName("moving_time") val movingTimeSec: Int? = null,
+    val distance: Double? = null,
+    @SerialName("total_elevation_gain") val elevationGain: Double? = null,
+    @SerialName("icu_training_load") val trainingLoad: Int? = null,
+    @SerialName("icu_average_watts") val avgWatts: Int? = null,
+    @SerialName("icu_weighted_avg_watts") val normalizedWatts: Int? = null,
+    @SerialName("average_heartrate") val avgHr: Int? = null,
+    @SerialName("icu_intensity") val intensity: Double? = null,
+)
+
+/**
+ * Client per l'API di Intervals.icu con la API key personale dell'utente
+ * (Impostazioni > Developer Settings su intervals.icu). Autenticazione Basic: utente "API_KEY".
+ */
+class IntervalsClient(private val http: OkHttpClient) {
+
+    private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
+
+    suspend fun activities(athleteId: String, apiKey: String, oldest: LocalDate, newest: LocalDate): List<IntervalsActivity> =
+        withContext(Dispatchers.IO) {
+            val url = "https://intervals.icu/api/v1/athlete/$athleteId/activities?oldest=$oldest&newest=$newest"
+            val request = Request.Builder()
+                .url(url)
+                .header("Authorization", Credentials.basic("API_KEY", apiKey))
+                .build()
+            http.newCall(request).execute().use { resp ->
+                if (!resp.isSuccessful) throw IOException("Intervals.icu ha risposto ${resp.code}")
+                json.decodeFromString<List<IntervalsActivity>>(resp.body?.string().orEmpty())
+            }
+        }
+}
