@@ -8,7 +8,7 @@ plugins {
 
 android {
     namespace = "it.andreaferra.hybridcoach"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "it.andreaferra.hybridcoach"

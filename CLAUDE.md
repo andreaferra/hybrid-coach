@@ -19,7 +19,7 @@ L'autore è uno sviluppatore Java/backend, **nuovo allo sviluppo Android**. Spie
 ## Stack
 
 - Kotlin 2.0.21, Jetpack Compose (BOM 2024.10.01), Material 3
-- AGP 8.7.3, Gradle 8.14.3 (wrapper), JDK 17, compileSdk/targetSdk 35, minSdk 28
+- AGP 8.9.1, Gradle 8.14.3 (wrapper), JDK 17+, compileSdk 36 (richiesto da Health Connect 1.1.0), targetSdk 35, minSdk 28
 - Room 2.6.1 (con KSP), DataStore Preferences, Health Connect `connect-client` 1.1.0
 - OkHttp 4 + kotlinx.serialization per la rete
 - **Niente Hilt**: dipendenze create a mano in `AppContainer` (`HybridCoachApp.kt`)
