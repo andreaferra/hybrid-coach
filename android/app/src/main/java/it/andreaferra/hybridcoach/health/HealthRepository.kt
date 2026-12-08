@@ -13,6 +13,7 @@ import androidx.health.connect.client.time.TimeRangeFilter
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.ZoneId
 import kotlin.reflect.KClass
 
@@ -25,6 +26,8 @@ data class DailyRecovery(
 
 data class HealthWorkout(
     val date: LocalDate,
+    /** Ora di inizio locale: serve a riconoscere la stessa attività arrivata anche da Intervals. */
+    val start: LocalDateTime,
     val type: Int,
     val title: String?,
     val durationMin: Long,
@@ -101,6 +104,7 @@ class HealthRepository(private val context: Context) {
         return read(ExerciseSessionRecord::class, start, Instant.now()).map {
             HealthWorkout(
                 date = it.startTime.atZone(zone).toLocalDate(),
+                start = it.startTime.atZone(zone).toLocalDateTime(),
                 type = it.exerciseType,
                 title = it.title,
                 durationMin = Duration.between(it.startTime, it.endTime).toMinutes(),

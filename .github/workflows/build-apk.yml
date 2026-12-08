@@ -26,10 +26,10 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Compila APK debug
+      - name: Test e compilazione APK debug
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --stacktrace
+          ./gradlew testDebugUnitTest assembleDebug --stacktrace
 
       - uses: actions/upload-artifact@v4
         with:

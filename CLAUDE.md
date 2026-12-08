@@ -46,7 +46,11 @@ Tutto il codice è in `android/app/src/main/java/it/andreaferra/hybridcoach/`:
 
 ## Regole del dominio da rispettare
 
-- **Doppioni:** se Intervals è configurato, le attività di ciclismo da Health Connect (`EXERCISE_TYPE_BIKING`, `BIKING_STATIONARY`) vanno escluse, perché Garmin le scrive in entrambi i posti.
+- **Doppioni** (logica in `summary/Dedup.kt`, testata in `src/test/.../DedupTest.kt`):
+  - su Intervals la stessa seduta può comparire due volte (MyWhoosh la carica direttamente e la copia riscritta da mywhoosh2garmin arriva via Garmin): si tiene una copia sola, quella con più dati (a parità, quella col nome MyWhoosh);
+  - se Intervals è configurato, da Health Connect si escludono le attività di ciclismo (`EXERCISE_TYPE_BIKING`, `BIKING_STATIONARY`) e ogni seduta che corrisponde a una di Intervals (es. i pesi Garmin);
+  - due sedute sono la stessa se iniziano a meno di 10 minuti e la durata differisce al massimo del 15% o di 3 minuti.
+- **Tipi Intervals:** solo `RIDE_TYPES` contano come bici (carico bici); le altre attività (es. `WeightTraining`) vanno tra le "altre" e i pesi contano nelle sedute di forza della settimana.
 - **Fonti indipendenti:** se una fonte fallisce (permessi mancanti, Intervals giù), il riepilogo deve comunque mostrare le altre e un avviso.
 - **Health Connect:** ogni nuovo tipo di record richiede di aggiornare *insieme* il set `permissions` in `HealthRepository` e i `<uses-permission android:name="android.permission.health.READ_...">` nel manifest. Garmin non scrive tutto (per esempio Body Battery non è un tipo di Health Connect).
 - **Niente Strava:** scelta voluta per via dei termini della sua API.
@@ -59,6 +63,7 @@ Dalla cartella `android/`:
 ```bash
 ./gradlew assembleDebug        # build APK debug
 ./gradlew installDebug         # installa sul dispositivo collegato
+./gradlew testDebugUnitTest    # test JUnit
 ./gradlew lint                 # lint Android
 ```
 
@@ -67,6 +72,6 @@ Serve `android/local.properties` con `sdk.dir=...` (lo crea Android Studio; è i
 ## Stato e attenzioni
 
 - Il codice è stato scritto **senza poter compilare** (ambiente senza Android SDK): il primo build potrebbe avere errori. Se li correggi, mantieni lo stile esistente.
-- Non ci sono test. Se aggiungi logica non banale in `SummaryRepository`, valuta di estrarla in funzioni pure testabili con JUnit.
+- Test JUnit in `android/app/src/test/` (`./gradlew testDebugUnitTest`, eseguiti anche dalla GitHub Action). Logica non banale va estratta in funzioni pure e testata.
 - `room` usa `exportSchema = false` e versione 1: se cambi `GymEntry` serve una migrazione (o `fallbackToDestructiveMigration()` solo finché l'app è personale, avvisando l'utente).
 - Commit in italiano, messaggi brevi che spiegano il perché.
