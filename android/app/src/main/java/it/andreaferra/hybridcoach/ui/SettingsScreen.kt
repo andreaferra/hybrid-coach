@@ -40,7 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Composable
-fun SettingsScreen(vm: SettingsViewModel) {
+fun SettingsScreen(vm: SettingsViewModel, exportVm: ExportViewModel) {
     val saved by vm.settings.collectAsStateWithLifecycle()
     val diagnostics by vm.diagnostics.collectAsStateWithLifecycle()
     val mwStatus by vm.myWhooshStatus.collectAsStateWithLifecycle()
@@ -128,6 +128,9 @@ fun SettingsScreen(vm: SettingsViewModel) {
             OutlinedTextField(goal, { goal = it }, label = { Text("Es. granfondo a maggio, più forza nelle gambe") }, modifier = Modifier.fillMaxWidth())
             Button(onClick = { vm.save(athleteId, goal, "") }) { Text("Salva") }
         }
+
+        // ── Export per AI (usa l'obiettivo salvato) ──
+        ExportCard(exportVm)
 
         // ── Verifica fonti ──
         HcCard(title = "Verifica fonti", icon = Icons.Outlined.Search) {

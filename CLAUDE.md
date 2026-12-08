@@ -41,7 +41,9 @@ Tutto il codice è in `android/app/src/main/java/it/andreaferra/hybridcoach/`:
 | `intervals/IntervalsClient.kt` | `GET .../activities` e `GET .../wellness` (HRV Garmin, sonno, FC riposo, fatica `atl` e forma `ctl`), Basic auth con utente `API_KEY` |
 | `summary/Readiness.kt` | Punteggio di prontezza 0-100 e fasce `READINESS_BANDS` con consiglio (funzioni pure, testate in `ReadinessTest`) |
 | `summary/SummaryRepository.kt` | Unisce le tre fonti in `Summary`/`DaySummary`; raccoglie gli errori come `warnings` invece di fallire |
-| `ui/ViewModels.kt` | `TodayViewModel`, `GymViewModel`, `SettingsViewModel` + factory `appViewModelFactory` |
+| `summary/ExportFormatter.kt` | `exportMarkdown`: dati in Markdown (obiettivo, prontezza, attività, palestra, recupero, domanda finale) per un assistente AI; testato in `ExportFormatterTest` |
+| `ui/ViewModels.kt` | `TodayViewModel`, `GymViewModel`, `SettingsViewModel`, `ExportViewModel` + factory `appViewModelFactory` |
+| `ui/ExportViews.kt` | Riquadro "Esporta per AI" (7/14/28 giorni, domanda facoltativa, condividi o copia) e `HandleExportResult` (menù di condivisione Android / appunti) |
 | `ui/Theme.kt` | Tema scuro (sempre), colori `HcColors`, componenti `HcCard`, `StatTile`, `SectionTitle` |
 | `ui/MainActivity.kt` | Scaffold con bottom bar e Navigation Compose (Oggi, Registra, Impostazioni). Niente menù laterale: con 3 sezioni la barra in basso è più comoda |
 | `ui/ReadinessViews.kt` | Card prontezza: spiegazione (icona ⓘ), grafico 14 giorni con fasce colorate (Canvas, tocco per il valore), legenda macro stati |
@@ -65,6 +67,7 @@ Tutto il codice è in `android/app/src/main/java/it/andreaferra/hybridcoach/`:
 - **Niente Strava:** scelta voluta per via dei termini della sua API.
 - **Segreti:** API key Intervals e token MyWhoosh solo cifrati con `SecretBox` nel DataStore; la password MyWhoosh non si salva; la UI non mostra mai la chiave salvata. Niente segreti in codice, log o file versionati.
 - **MyWhoosh:** API non ufficiali, possono cambiare. Su 401 la sessione si cancella e l'utente rifà l'accesso.
+- **Export per AI:** mai includere credenziali o token; solo dati di allenamento e obiettivo. Condivisione tramite `Intent.ACTION_SEND` (testo), così l'utente sceglie l'app.
 - **Attività manuali:** carico stimato da durata e RPE (`estimatedLoad`, ~TSS), mostrato con "≈" e non usato per scegliere tra doppioni.
 
 ## Comandi

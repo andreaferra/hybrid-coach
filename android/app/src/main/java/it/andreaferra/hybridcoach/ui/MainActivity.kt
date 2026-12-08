@@ -87,9 +87,9 @@ private fun AppScaffold(factory: androidx.lifecycle.ViewModelProvider.Factory) {
         }
     ) { padding ->
         NavHost(nav, startDestination = Tab.Today.route, modifier = Modifier.padding(padding)) {
-            composable(Tab.Today.route) { TodayScreen(viewModel(factory = factory)) }
+            composable(Tab.Today.route) { TodayScreen(viewModel(factory = factory), viewModel(factory = factory)) }
             composable(Tab.Gym.route) { GymScreen(viewModel(factory = factory)) }
-            composable(Tab.Settings.route) { SettingsScreen(viewModel(factory = factory)) }
+            composable(Tab.Settings.route) { SettingsScreen(viewModel(factory = factory), viewModel(factory = factory)) }
         }
     }
 }

@@ -9,6 +9,7 @@ import it.andreaferra.hybridcoach.AppContainer
 import it.andreaferra.hybridcoach.data.GymEntry
 import it.andreaferra.hybridcoach.data.ManualActivity
 import it.andreaferra.hybridcoach.summary.ActivityKind
+import it.andreaferra.hybridcoach.summary.exportMarkdown
 import it.andreaferra.hybridcoach.data.UserSettings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -55,6 +56,36 @@ class TodayViewModel(private val c: AppContainer) : ViewModel() {
         _state.value = SummaryState.Loading
         _state.value = runCatching { c.summary.build() }
             .fold({ SummaryState.Ready(it) }, { SummaryState.Error(it.message ?: "Errore sconosciuto") })
+    }
+}
+
+/** Esportazione dei dati in Markdown per un assistente AI. */
+class ExportViewModel(private val c: AppContainer) : ViewModel() {
+    sealed interface ExportState {
+        data object Idle : ExportState
+        data object Working : ExportState
+        /** [text] pronto: la UI lo condivide o lo copia, poi chiama [consumed]. */
+        data class Ready(val text: String, val share: Boolean) : ExportState
+        data class Error(val message: String) : ExportState
+    }
+
+    private val _state = MutableStateFlow<ExportState>(ExportState.Idle)
+    val state: StateFlow<ExportState> = _state.asStateFlow()
+
+    /** [days]: periodo da esportare; [share] true = condividi, false = copia negli appunti. */
+    fun export(days: Int, question: String, share: Boolean) {
+        if (_state.value is ExportState.Working) return
+        _state.value = ExportState.Working
+        viewModelScope.launch {
+            _state.value = runCatching {
+                val summary = c.summary.build(days)
+                exportMarkdown(summary, c.settings.current().goal, LocalDate.now(), question)
+            }.fold({ ExportState.Ready(it, share) }, { ExportState.Error(it.message ?: "Errore durante l'esportazione") })
+        }
+    }
+
+    fun consumed() {
+        _state.value = ExportState.Idle
     }
 }
 
@@ -209,4 +240,5 @@ fun appViewModelFactory(c: AppContainer): ViewModelProvider.Factory = viewModelF
     initializer { TodayViewModel(c) }
     initializer { GymViewModel(c) }
     initializer { SettingsViewModel(c) }
+    initializer { ExportViewModel(c) }
 }

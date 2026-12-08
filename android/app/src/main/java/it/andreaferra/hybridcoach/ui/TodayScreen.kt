@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.DirectionsBike
 import androidx.compose.material.icons.filled.DirectionsRun
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.WarningAmber
@@ -49,12 +50,13 @@ import kotlin.math.roundToInt
 private val headerDate = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.ITALIAN)
 
 @Composable
-fun TodayScreen(vm: TodayViewModel) {
+fun TodayScreen(vm: TodayViewModel, exportVm: ExportViewModel) {
     val state by vm.state.collectAsStateWithLifecycle()
     val granted by vm.healthGranted.collectAsStateWithLifecycle()
     val permissionLauncher = rememberLauncherForActivityResult(
         PermissionController.createRequestPermissionResultContract()
     ) { vm.onPermissionsChanged() }
+    HandleExportResult(exportVm)
 
     LazyColumn(
         Modifier.fillMaxSize().padding(horizontal = 16.dp),
@@ -68,6 +70,10 @@ fun TodayScreen(vm: TodayViewModel) {
                         style = MaterialTheme.typography.labelLarge, color = HcColors.Muted,
                     )
                     Text("Oggi", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+                }
+                // Esporta subito 14 giorni per un'AI; più opzioni in Impostazioni > Esporta per AI
+                IconButton(onClick = { exportVm.export(14, "", share = true) }) {
+                    Icon(Icons.Outlined.AutoAwesome, contentDescription = "Esporta per AI", tint = HcColors.Accent)
                 }
                 IconButton(onClick = vm::refresh) { Icon(Icons.Filled.Refresh, contentDescription = "Aggiorna", tint = HcColors.Accent) }
             }
