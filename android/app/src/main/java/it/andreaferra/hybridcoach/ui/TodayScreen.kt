@@ -110,7 +110,7 @@ fun TodayScreen(vm: TodayViewModel, exportVm: ExportViewModel) {
                         }
                     }
                 }
-                item { SectionTitle("Ultimi ${s.summary.days.size} giorni") }
+                item { SectionTitle("Ultimi ${s.summary.days.size} giorni", help = Help.ACTIVITY_LEGEND) }
                 items(s.summary.days, key = { it.date.toEpochDay() }) { DayCard(it, s.summary) }
                 item { Spacer(Modifier.size(16.dp)) }
             }
@@ -123,12 +123,12 @@ private fun WeekCard(summary: Summary) {
     val total = summary.weeklyEndurance + summary.weeklyGymSessions
     HcCard(title = "Ultimi 7 giorni", icon = Icons.Outlined.CalendarMonth) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatTile("$total", "allenamenti", Modifier.weight(1f), valueColor = HcColors.Accent)
-            StatTile("${summary.weeklyEndurance}", "aerobici", Modifier.weight(1f))
-            StatTile("${summary.weeklyGymSessions}", "forza", Modifier.weight(1f))
+            StatTile("$total", "allenamenti", Modifier.weight(1f), valueColor = HcColors.Accent, help = Help.WEEK_TOTAL)
+            StatTile("${summary.weeklyEndurance}", "aerobici", Modifier.weight(1f), help = Help.WEEK_ENDURANCE)
+            StatTile("${summary.weeklyGymSessions}", "forza", Modifier.weight(1f), help = Help.WEEK_STRENGTH)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatTile("${summary.weeklyLoad}", "carico aerobico", Modifier.weight(1f))
+            StatTile("${summary.weeklyLoad}", "carico aerobico", Modifier.weight(1f), help = Help.WEEK_LOAD)
         }
         // Ripartizione del carico per sport, solo se ce n'è più di uno
         if (summary.weeklyLoadByKind.size > 1) {
@@ -147,14 +147,14 @@ private fun RecoveryCard(summary: Summary) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             StatTile(
                 today?.hrvMs?.roundToInt()?.toString() ?: "–", "HRV ms", Modifier.weight(1f),
-                sub = summary.hrvAvg?.let { "media $it" },
+                sub = summary.hrvAvg?.let { "media $it" }, help = Help.HRV,
             )
             StatTile(
                 today?.restingHr?.toString() ?: "–", "FC riposo", Modifier.weight(1f),
-                sub = summary.restingHrAvg?.let { "media $it" },
+                sub = summary.restingHrAvg?.let { "media $it" }, help = Help.RESTING_HR,
             )
             StatTile(
-                today?.sleepHours?.let { "%.1f".format(Locale.ITALIAN, it) } ?: "–", "ore sonno", Modifier.weight(1f),
+                today?.sleepHours?.let { "%.1f".format(Locale.ITALIAN, it) } ?: "–", "ore sonno", Modifier.weight(1f), help = Help.SLEEP,
             )
         }
     }

@@ -1,0 +1,260 @@
+package it.andreaferra.hybridcoach.ui
+
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+
+/*
+ * Spiegazioni dei campi e dei valori. Su telefono un tooltip "al passaggio del mouse" non esiste e quello
+ * a pressione lunga non lo scopre nessuno: si usa un'icona ⓘ che apre una finestrina, come nella card Prontezza.
+ * Tutti i testi sono qui, così si correggono in un posto solo.
+ */
+
+data class HelpText(val title: String, val body: String)
+
+/** Icona ⓘ che apre la spiegazione. [boxSize] piccolo per stare dentro i campi di testo. */
+@Composable
+fun InfoButton(help: HelpText, modifier: Modifier = Modifier, boxSize: Dp = 32.dp) {
+    var open by remember { mutableStateOf(false) }
+    IconButton(onClick = { open = true }, modifier = modifier.size(boxSize)) {
+        Icon(Icons.Outlined.Info, contentDescription = "Spiegazione: ${help.title}", tint = HcColors.Muted, modifier = Modifier.size(18.dp))
+    }
+    if (open) HelpDialog(help) { open = false }
+}
+
+@Composable
+fun HelpDialog(help: HelpText, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = HcColors.Card,
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Chiudi") } },
+        title = { Text(help.title) },
+        // Scorrevole: alcune spiegazioni (es. la legenda delle attività) sono lunghe
+        text = { Text(help.body, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.verticalScroll(rememberScrollState())) },
+    )
+}
+
+object Help {
+
+    // ── Impostazioni: Intervals.icu ──
+
+    val INTERVALS = HelpText(
+        "Intervals.icu",
+        "Sito gratuito di analisi degli allenamenti, collegabile a Garmin, Wahoo, Zwift e altri. " +
+            "Da qui l'app legge le attività (con potenza, FC e carico), l'HRV, il sonno e la forma/fatica.\n\n" +
+            "Se non lo usi puoi lasciarlo vuoto: le attività arrivano comunque da Health Connect.",
+    )
+    val INTERVALS_ID = HelpText(
+        "ID atleta",
+        "Il codice del tuo profilo Intervals.icu: inizia con \"i\" seguito da numeri (es. i123456).\n\n" +
+            "Lo trovi su intervals.icu in Settings > Developer Settings, sotto \"Athlete ID\".",
+    )
+    val INTERVALS_KEY = HelpText(
+        "API key Intervals",
+        "Chiave personale che permette all'app di leggere i tuoi dati. Si crea su intervals.icu in Settings > " +
+            "Developer Settings > API key.\n\n" +
+            "Viene salvata cifrata sul telefono e non viene mai mostrata. Per cambiarla incolla la nuova; " +
+            "lascia il campo vuoto per tenere quella salvata.",
+    )
+
+    // ── Impostazioni: MyWhoosh ──
+
+    val MYWHOOSH = HelpText(
+        "MyWhoosh",
+        "Legge le uscite sui rulli direttamente da MyWhoosh, utile se non le carichi su Intervals o Garmin. " +
+            "Se la stessa uscita arriva anche da un'altra fonte, l'app ne tiene una sola.\n\n" +
+            "Usa API non ufficiali: MyWhoosh può cambiarle e il collegamento può smettere di funzionare.",
+    )
+    val MYWHOOSH_EMAIL = HelpText("Email MyWhoosh", "L'email con cui accedi all'app MyWhoosh.")
+    val MYWHOOSH_PASSWORD = HelpText(
+        "Password MyWhoosh",
+        "Serve solo per l'accesso e non viene salvata: l'app conserva un token di sessione cifrato. " +
+            "Se la sessione scade, ti verrà chiesto di accedere di nuovo.",
+    )
+
+    // ── Impostazioni: Hevy ──
+
+    val HEVY = HelpText(
+        "Hevy",
+        "App per registrare la palestra. Con la sua API key l'app importa da sola gli allenamenti: " +
+            "esercizi, serie, ripetizioni e pesi (le serie di riscaldamento non contano).\n\n" +
+            "Se segni l'RPE delle serie in Hevy, l'app stima anche il carico della seduta.",
+    )
+    val HEVY_KEY = HelpText(
+        "API key Hevy",
+        "Serve un abbonamento Hevy Pro. Su hevy.com vai in Settings > Developer e crea la chiave, poi incollala qui.\n\n" +
+            "Viene salvata cifrata sul telefono e non viene mai mostrata.",
+    )
+
+    // ── Impostazioni: obiettivo e profilo ──
+
+    val GOAL = HelpText(
+        "Obiettivo",
+        "Cosa stai preparando e per quando (es. \"granfondo di 120 km a maggio, mantenere la forza in palestra\").\n\n" +
+            "Viene inserito nell'export per l'AI, che lo usa per i consigli. Non cambia i calcoli dell'app.",
+    )
+    val PROFILE = HelpText(
+        "Profilo atleta",
+        "Valori personali per calcolare il carico degli allenamenti su una scala unica: un'ora al massimo " +
+            "sostenibile (alla soglia) vale circa 100, in qualsiasi sport.\n\n" +
+            "• Bici: si usa la potenza rispetto alla FTP.\n" +
+            "• Corsa, nuoto, camminata e altri: si usa la frequenza cardiaca rispetto a FC massima e FC a riposo.\n\n" +
+            "Lasciando i campi vuoti si usano i valori impostati su Intervals.icu, se ci sono. " +
+            "La FC a riposo non si inserisce: è la tua media misurata dall'orologio.",
+    )
+    val FTP = HelpText(
+        "FTP (W)",
+        "Functional Threshold Power: la potenza media che riesci a tenere per circa un'ora.\n\n" +
+            "Se non la conosci, usa quella stimata da Garmin o Intervals, oppure fai un test di 20 minuti a tutta " +
+            "e moltiplica la potenza media per 0,95.\n\n" +
+            "Valori accettati: 50-600 W. Aggiornala dopo ogni test: con una FTP troppo bassa il carico risulta gonfiato.",
+    )
+    val MAX_HR = HelpText(
+        "FC massima (bpm)",
+        "La frequenza cardiaca più alta che hai registrato in uno sforzo massimale (es. fine di una salita a tutta, " +
+            "sprint finale di una corsa).\n\n" +
+            "Meglio un valore misurato della formula 220 − età, che può sbagliare di 10-15 battiti. " +
+            "Valori accettati: 120-230 bpm.",
+    )
+
+    // ── Impostazioni: export e verifica ──
+
+    val EXPORT = HelpText(
+        "Esporta per AI",
+        "Crea un testo con obiettivo, prontezza, attività, palestra e recupero del periodo scelto, " +
+            "da incollare in Claude, ChatGPT o un'altra AI per farti consigliare.\n\n" +
+            "• 7 / 14 / 28 giorni: quanti giorni includere. Per un piano settimanale bastano 14; per valutare un " +
+            "blocco di allenamento meglio 28.\n" +
+            "• Condividi: apre il menù di Android per inviarlo a un'app.\n" +
+            "• Copia: lo mette negli appunti da incollare.\n\n" +
+            "API key, token e password non sono mai inclusi.",
+    )
+    val EXPORT_QUESTION = HelpText(
+        "Domanda per l'AI",
+        "La richiesta che viene messa in fondo al testo (es. \"preparami il piano della prossima settimana\"). " +
+            "Se la lasci vuota, l'app chiede un'analisi del periodo e consigli per i prossimi 7 giorni.",
+    )
+    val CHECK_SOURCES = HelpText(
+        "Verifica fonti",
+        "Controlla, fonte per fonte, se l'app riceve dati e da quali app arrivano. " +
+            "Usala quando manca qualcosa nel riepilogo: per esempio \"permesso NON concesso\" vuol dire che va " +
+            "dato l'accesso in Health Connect, \"0 dati\" che l'app di origine (es. Garmin Connect) non li scrive.",
+    )
+
+    // ── Oggi: settimana ──
+
+    val WEEK_TOTAL = HelpText(
+        "Allenamenti",
+        "Sedute aerobiche più giorni di forza negli ultimi 7 giorni (oggi compreso), " +
+            "contando una volta sola le attività arrivate da più fonti.",
+    )
+    val WEEK_ENDURANCE = HelpText(
+        "Aerobici",
+        "Sedute di bici, corsa, nuoto, camminata e altri sport aerobici negli ultimi 7 giorni.",
+    )
+    val WEEK_STRENGTH = HelpText(
+        "Forza",
+        "Giorni con palestra negli ultimi 7: registrata nell'app, importata da Hevy o seduta di forza " +
+            "dall'orologio. Si contano i giorni, non le sedute.",
+    )
+    val WEEK_LOAD = HelpText(
+        "Carico aerobico",
+        "Somma del carico delle sedute aerobiche degli ultimi 7 giorni. Un'ora alla soglia vale circa 100, " +
+            "quindi bici, corsa e nuoto si possono sommare. Sotto trovi la ripartizione per sport.\n\n" +
+            "Conta più l'andamento del numero: aumenti di oltre il 10-15% a settimana fanno crescere il rischio " +
+            "di sovraccarico. La forza non è inclusa: il suo effetto entra nella Prontezza.",
+    )
+
+    // ── Oggi: recupero ──
+
+    val HRV = HelpText(
+        "HRV (ms)",
+        "Variabilità della frequenza cardiaca misurata di notte (rMSSD, in millisecondi). Il valore è " +
+            "personale: si confronta solo con la tua media, indicata sotto.\n\n" +
+            "• Intorno o sopra la media: buon recupero.\n" +
+            "• Nettamente sotto (oltre il 10%): stress, fatica, malattia in arrivo, alcol o poco sonno.",
+    )
+    val RESTING_HR = HelpText(
+        "FC a riposo (bpm)",
+        "Battiti al minuto più bassi a riposo, di solito durante la notte. Sotto trovi la tua media.\n\n" +
+            "Qualche battito sopra la media (5 o più) indica spesso fatica, disidratazione o malattia.",
+    )
+    val SLEEP = HelpText(
+        "Ore di sonno",
+        "Durata del sonno registrata dall'orologio. Il sonno conta nel giorno in cui ti svegli: quello di " +
+            "stanotte appartiene a oggi.",
+    )
+
+    // ── Oggi: legenda delle attività ──
+
+    val ACTIVITY_LEGEND = HelpText(
+        "Come leggere le attività",
+        "Ogni giorno mostra le attività da tutte le fonti, senza doppioni, la palestra e il recupero.\n\n" +
+            "• min, km: durata in movimento e distanza.\n" +
+            "• carico N: impegno della seduta (1 h alla soglia ≈ 100). Tra parentesi come è calcolato:\n" +
+            "   – potenza: dalla potenza rispetto alla FTP (solo bici);\n" +
+            "   – cardio: dalla FC media rispetto a FC max e a riposo;\n" +
+            "   – RPE: stima dalla fatica percepita (il segno ≈ indica una stima);\n" +
+            "   – fonte: valore calcolato da Intervals.icu.\n" +
+            "• NP: potenza normalizzata, la potenza \"equivalente\" che tiene conto dei cambi di ritmo.\n" +
+            "• W medi: potenza media, se manca la NP.\n" +
+            "• FC: frequenza cardiaca media della seduta.\n" +
+            "• Etichetta a destra: la fonte da cui arriva l'attività (Intervals, MyWhoosh, Hevy, Garmin/HC, Manuale).\n" +
+            "• HRV ↑ / ↓: oltre il 10% sopra / sotto la tua media.\n" +
+            "• Riposo: nessuna attività registrata quel giorno.",
+    )
+
+    // ── Registra: attività manuale ──
+
+    val MANUAL_ACTIVITY = HelpText(
+        "Nuova attività",
+        "Per le attività che non arrivano da nessuna fonte (es. una nuotata senza orologio).\n\n" +
+            "• Tipo: decide come si calcola il carico e dove viene conteggiata (aerobica o forza).\n" +
+            "• Data: oggi, ieri o un altro giorno.\n\n" +
+            "Senza dati di cuore o potenza, il carico si stima da durata e fatica (RPE).",
+    )
+    val MANUAL_NAME = HelpText("Nome", "Facoltativo. Se lo lasci vuoto si usa il tipo (es. \"Corsa\").")
+    val MANUAL_TIME = HelpText(
+        "Ora di inizio",
+        "Facoltativa, nel formato 18:30. Serve a riconoscere un doppione se la stessa attività arriva anche " +
+            "da Intervals, MyWhoosh o Garmin: in quel caso si tiene quella con più dati. " +
+            "Senza ora l'attività inserita a mano non viene mai scartata.",
+    )
+    val MANUAL_DURATION = HelpText("Durata (min)", "Minuti di attività effettiva, senza le pause lunghe. Obbligatoria.")
+    val MANUAL_KM = HelpText("Km", "Distanza percorsa, facoltativa. Puoi usare la virgola (es. 5,4).")
+    val RPE = HelpText(
+        "Fatica percepita (RPE 1-10)",
+        "Quanto è stata dura, secondo te:\n" +
+            "• 1-2 molto facile\n• 3-4 facile, potresti parlare a lungo\n• 5-6 moderata\n" +
+            "• 7-8 dura, frasi brevi\n• 9-10 massimale\n\n" +
+            "Serve a stimare il carico quando mancano FC e potenza: un'ora a 10 vale circa 100.",
+    )
+
+    // ── Registra: palestra ──
+
+    val GYM_EXERCISE = HelpText("Esercizio", "Nome dell'esercizio (es. Squat, Panca, Stacco). Resta compilato dopo l'aggiunta, per registrare più blocchi dello stesso.")
+    val GYM_SETS = HelpText("Serie", "Numero di serie allenanti, senza contare quelle di riscaldamento.")
+    val GYM_REPS = HelpText("Ripetizioni", "Ripetizioni per serie. Se cambiano tra una serie e l'altra, aggiungi un blocco per ogni gruppo.")
+    val GYM_KG = HelpText("Kg", "Peso usato, facoltativo (vuoto per esercizi a corpo libero). Puoi usare la virgola (es. 82,5).")
+    val GYM_RPE = HelpText(
+        "RPE",
+        "Fatica percepita della serie, da 1 a 10. In palestra si legge anche come ripetizioni rimaste: " +
+            "8 = ne avresti fatte ancora 2, 10 = cedimento. Facoltativo.",
+    )
+}
