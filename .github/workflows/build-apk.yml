@@ -1,11 +1,14 @@
 # Compila l'APK di debug su GitHub a ogni push su main (o a mano da Actions > Build APK > Run workflow).
-# L'APK si scarica dalla pagina della run, sezione "Artifacts".
+# L'APK si scarica dalla pagina Releases del repo (comodo dal telefono) o dagli Artifacts della run.
 name: Build APK
 
 on:
   push:
     branches: [main]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -33,3 +36,11 @@ jobs:
           name: hybrid-coach-debug
           path: android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
+      - name: Pubblica come Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Build ${{ github.run_number }}
+          prerelease: true
+          files: android/app/build/outputs/apk/debug/*.apk
