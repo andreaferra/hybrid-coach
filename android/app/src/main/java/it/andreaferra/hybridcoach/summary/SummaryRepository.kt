@@ -2,20 +2,28 @@ package it.andreaferra.hybridcoach.summary
 
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import it.andreaferra.hybridcoach.data.GymDao
+import it.andreaferra.hybridcoach.data.ManualActivityDao
 import it.andreaferra.hybridcoach.data.SettingsStore
 import it.andreaferra.hybridcoach.health.DailyRecovery
 import it.andreaferra.hybridcoach.health.HealthRepository
+import it.andreaferra.hybridcoach.health.HealthWorkout
 import it.andreaferra.hybridcoach.intervals.IntervalsActivity
 import it.andreaferra.hybridcoach.intervals.IntervalsClient
+import it.andreaferra.hybridcoach.mywhoosh.MyWhooshActivity
+import it.andreaferra.hybridcoach.mywhoosh.MyWhooshClient
+import it.andreaferra.hybridcoach.mywhoosh.MyWhooshSessionExpired
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.ZoneId
 import kotlin.math.roundToInt
 
 data class DaySummary(
     val date: LocalDate,
-    val rides: List<String>,
+    /** Attività del giorno da tutte le fonti, già senza doppioni. */
+    val activities: List<ActivityItem>,
+    /** Esercizi di palestra registrati nell'app. */
     val gym: List<String>,
-    val other: List<String>,
     val recovery: DailyRecovery?,
 )
 
@@ -28,11 +36,11 @@ data class Summary(
     val weeklyLoad: Int,
     val weeklyGymSessions: Int,
     val weeklyRides: Int,
+    val weeklyOther: Int,
     /** Prontezza di oggi; null se mancano dati. */
     val readiness: Readiness?,
     /** Punteggio giorno per giorno, dal più vecchio a oggi (null dove mancano dati). */
     val readinessHistory: List<ReadinessPoint>,
-    val weeklyOther: Int,
     val warnings: List<String>,
 )
 
@@ -44,20 +52,27 @@ private val RIDE_TYPES = setOf(
 /** Tipi Intervals.icu considerati allenamento di forza. */
 private val STRENGTH_TYPES = setOf("WeightTraining")
 
-/** Orario di inizio locale di un'attività Intervals (es. "2026-12-05T18:02:11"). */
-private fun IntervalsActivity.startLocal(): LocalDateTime? =
-    startDateLocal?.let { runCatching { LocalDateTime.parse(it.take(19)) }.getOrNull() }
-
-/** Mette insieme bici (Intervals.icu), palestra (locale) e recupero (Health Connect) giorno per giorno. */
+/**
+ * Mette insieme, giorno per giorno, attività da Intervals.icu, MyWhoosh, Health Connect e inserite a mano
+ * (senza doppioni), la palestra registrata nell'app e il recupero (Health Connect + benessere Intervals).
+ */
 class SummaryRepository(
     private val health: HealthRepository,
     private val intervals: IntervalsClient,
+    private val myWhoosh: MyWhooshClient,
     private val gymDao: GymDao,
+    private val manualDao: ManualActivityDao,
     private val settings: SettingsStore,
 ) {
+    private val zone: ZoneId get() = ZoneId.systemDefault()
+
     private val cyclingTypes = setOf(
         ExerciseSessionRecord.EXERCISE_TYPE_BIKING,
         ExerciseSessionRecord.EXERCISE_TYPE_BIKING_STATIONARY,
+    )
+    private val strengthTypes = setOf(
+        ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING,
+        ExerciseSessionRecord.EXERCISE_TYPE_WEIGHTLIFTING,
     )
 
     suspend fun build(days: Int = 14): Summary {
@@ -70,20 +85,18 @@ class SummaryRepository(
         val baselineDays = days + 14
         val baselineFrom = today.minusDays(baselineDays.toLong() - 1)
         val activitiesFrom = from.minusDays(2)
-        val useIntervals = s.intervalsAthleteId.isNotBlank() && s.intervalsApiKey.isNotBlank()
-        if (!useIntervals) warnings += "Intervals.icu non configurato (Impostazioni)"
+        val useIntervals = s.intervalsConfigured
 
-        val intervalsRaw = if (useIntervals) {
+        if (!useIntervals && !s.myWhooshLoggedIn) {
+            warnings += "Collega Intervals.icu o MyWhoosh nelle Impostazioni per vedere le uscite"
+        }
+
+        // ── Intervals.icu: attività e benessere ──
+        val intervalsActs = if (useIntervals) {
             runCatching { intervals.activities(s.intervalsAthleteId, s.intervalsApiKey, activitiesFrom, today) }
                 .onFailure { warnings += "Intervals.icu: ${it.message}" }
                 .getOrDefault(emptyList())
         } else emptyList()
-        // La stessa seduta può essere su Intervals due volte (es. MyWhoosh + copia passata da Garmin)
-        val intervalsActs = dedupeSessions(intervalsRaw, { it.startLocal() }, { it.movingTimeSec }, ::intervalsScore)
-        val rides = intervalsActs.filter { it.type in RIDE_TYPES }
-        val intervalsOther = intervalsActs.filter { it.type !in RIDE_TYPES }
-
-        // Benessere Intervals: HRV notturno Garmin (che non arriva in Health Connect), fatica e forma
         val wellness = if (useIntervals) {
             runCatching { intervals.wellness(s.intervalsAthleteId, s.intervalsApiKey, baselineFrom, today) }
                 .onFailure { warnings += "Intervals.icu benessere: ${it.message}" }
@@ -91,7 +104,17 @@ class SummaryRepository(
         } else emptyList()
         val wellnessByDay = wellness.associateBy { runCatching { LocalDate.parse(it.id.take(10)) }.getOrNull() }
 
-        // Ogni tipo di dato si legge se il suo permesso è concesso, indipendentemente dagli altri
+        // ── MyWhoosh ──
+        val mwActs = settings.myWhooshSession()?.let { session ->
+            runCatching { myWhoosh.activitiesSince(session, activitiesFrom.atStartOfDay(zone).toEpochSecond()) }
+                .onFailure {
+                    if (it is MyWhooshSessionExpired) settings.clearMyWhoosh()
+                    warnings += "MyWhoosh: ${it.message}"
+                }
+                .getOrDefault(emptyList())
+        }.orEmpty()
+
+        // ── Health Connect: ogni tipo si legge se il suo permesso è concesso ──
         val granted = runCatching { health.grantedPermissions() }.getOrDefault(emptySet())
         if (granted.isEmpty()) {
             warnings += "Health Connect: nessun permesso concesso"
@@ -102,7 +125,38 @@ class SummaryRepository(
             .onFailure { warnings += "Recupero: ${it.message}" }
             .getOrDefault(emptyList())
             .associateBy { it.date }
-        // Unisce le due fonti: HRV preferibilmente da Intervals (Garmin), FC a riposo e sonno da Health Connect
+        val hcWorkouts = runCatching { health.workouts(days + 2, granted) }
+            .onFailure { warnings += "Allenamenti Health Connect: ${it.message}" }
+            .getOrDefault(emptyList())
+            // Con Intervals configurato le uscite in bici arrivano da lì (Garmin le scrive in entrambi i posti)
+            .filter { !useIntervals || it.type !in cyclingTypes }
+
+        // ── Manuali e palestra ──
+        val manual = manualDao.since(activitiesFrom.toEpochDay())
+        val gym = gymDao.since(activitiesFrom.toEpochDay())
+
+        // ── Unione di tutte le fonti, senza doppioni ──
+        val allActivities = mergeActivities(
+            intervalsActs.mapNotNull { it.toItem() } +
+                mwActs.map { it.toItem() } +
+                hcWorkouts.map { it.toItem() } +
+                manual.map { m ->
+                    val date = LocalDate.ofEpochDay(m.epochDay)
+                    ActivityItem(
+                        source = ActivitySource.MANUAL,
+                        kind = runCatching { ActivityKind.valueOf(m.kind) }.getOrDefault(ActivityKind.OTHER),
+                        date = date,
+                        start = m.startMinute?.let { date.atStartOfDay().plusMinutes(it.toLong()) },
+                        title = m.title,
+                        durationSec = m.durationMin * 60,
+                        distanceM = m.distanceKm?.let { it * 1000 },
+                        load = m.rpe?.let { estimatedLoad(m.durationMin, it) },
+                        loadEstimated = true,
+                    )
+                }
+        )
+
+        // ── Recupero: HRV preferibilmente da Intervals (Garmin), FC a riposo e sonno da Health Connect ──
         val recoveryAll = (0 until baselineDays).map { offset ->
             val d = today.minusDays((baselineDays - 1 - offset).toLong())
             val hc = hcRecovery[d]
@@ -116,48 +170,24 @@ class SummaryRepository(
         }
         val recoveryAllByDay = recoveryAll.associateBy { it.date }
         val recovery = recoveryAll.filter { !it.date.isBefore(from) }
-        val allHealthWorkouts = runCatching { health.workouts(days + 2, granted) }
-            .onFailure { warnings += "Allenamenti Health Connect: ${it.message}" }
-            .getOrDefault(emptyList())
-        // Se Intervals è configurato, da Health Connect togliamo le uscite in bici
-        // e ogni seduta già presente su Intervals (es. i pesi che Garmin scrive in entrambi)
-        val healthWorkouts = if (useIntervals) {
-            removeMatching(
-                allHealthWorkouts.filter { it.type !in cyclingTypes },
-                { it.start }, { (it.durationMin * 60).toInt() },
-                intervalsActs, { it.startLocal() }, { it.movingTimeSec },
-            )
-        } else allHealthWorkouts
 
-        if (!useIntervals && allHealthWorkouts.isEmpty()) {
-            warnings += "Nessuna uscita trovata: configura Intervals.icu oppure attiva Health Connect in Garmin Connect (Impostazioni > Verifica fonti)"
-        }
-
-        val gym = gymDao.since(activitiesFrom.toEpochDay())
-
-        val ridesByDay = rides.groupBy { it.startLocal()?.toLocalDate() }
+        val activitiesByDay = allActivities.groupBy { it.date }
         val gymByDay = gym.groupBy { LocalDate.ofEpochDay(it.epochDay) }
-        val intervalsOtherByDay = intervalsOther.groupBy { it.startLocal()?.toLocalDate() }
-        val healthByDay = healthWorkouts.groupBy { it.date }
-        val recoveryByDay = recovery.associateBy { it.date }
 
         val daySummaries = (0 until days).map { offset ->
             val d = today.minusDays(offset.toLong())
             DaySummary(
                 date = d,
-                rides = ridesByDay[d].orEmpty().map { a -> describe(a, a.name ?: "Uscita") },
+                activities = activitiesByDay[d].orEmpty(),
                 gym = gymByDay[d].orEmpty().map { e ->
                     "${e.exercise} ${e.sets}x${e.reps}" + (e.weightKg?.let { " @ $it kg" } ?: "")
                 },
-                other = intervalsOtherByDay[d].orEmpty().map { a -> describe(a, intervalsTypeName(a.type) ?: a.name ?: "Attività") } +
-                    healthByDay[d].orEmpty().map { "${exerciseName(it.type)} · ${it.durationMin} min" },
-                recovery = recoveryByDay[d],
+                recovery = recoveryAllByDay[d],
             )
         }
 
-        val strengthDays = gymByDay.keys +
-            intervalsOther.filter { it.type in STRENGTH_TYPES }.mapNotNull { it.startLocal()?.toLocalDate() } +
-            healthWorkouts.filter { it.type in strengthTypes }.map { it.date }
+        // Giorni con forza: palestra registrata nell'app o seduta di forza da qualsiasi fonte
+        val strengthDays = (gymByDay.keys + allActivities.filter { it.kind == ActivityKind.STRENGTH }.map { it.date }).toSet()
 
         // Prontezza di un giorno: medie personali sui 14 giorni precedenti, come per oggi
         fun readinessFor(d: LocalDate): Readiness? {
@@ -183,44 +213,74 @@ class SummaryRepository(
             val d = today.minusDays(offset.toLong())
             ReadinessPoint(d, readinessFor(d)?.score)
         }
-        val readiness = readinessFor(today)
 
         val lastWeek = today.minusDays(6)
+        val week = allActivities.filter { !it.date.isBefore(lastWeek) }
         return Summary(
-            readiness = readiness,
-            readinessHistory = readinessHistory,
             days = daySummaries,
             hrvAvg = recovery.mapNotNull { it.hrvMs }.takeIf { it.isNotEmpty() }?.average()?.roundToInt(),
             restingHrAvg = recovery.mapNotNull { it.restingHr }.takeIf { it.isNotEmpty() }?.average()?.roundToInt(),
-            weeklyRides = rides.count { a -> a.startLocal()?.toLocalDate()?.let { !it.isBefore(lastWeek) } == true },
-            weeklyOther = intervalsOther.count { a ->
-                a.type !in STRENGTH_TYPES && a.startLocal()?.toLocalDate()?.let { !it.isBefore(lastWeek) } == true
-            } + healthWorkouts.count { it.type !in strengthTypes && !it.date.isBefore(lastWeek) },
-            weeklyLoad = rides.filter { a -> a.startLocal()?.toLocalDate()?.let { !it.isBefore(lastWeek) } == true }
-                .sumOf { it.trainingLoad ?: 0 },
-            // Giorni con forza: registrata nell'app, oppure arrivata da Garmin (Intervals o Health Connect)
-            weeklyGymSessions = strengthDays.toSet().count { !it.isBefore(lastWeek) },
+            weeklyRides = week.count { it.kind == ActivityKind.RIDE },
+            weeklyOther = week.count { it.kind == ActivityKind.OTHER },
+            weeklyLoad = week.filter { it.kind == ActivityKind.RIDE }.sumOf { it.load ?: 0 },
+            weeklyGymSessions = strengthDays.count { !it.isBefore(lastWeek) },
+            readiness = readinessFor(today),
+            readinessHistory = readinessHistory,
             warnings = warnings,
         )
     }
 
-    private val strengthTypes = setOf(
-        ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING,
-        ExerciseSessionRecord.EXERCISE_TYPE_WEIGHTLIFTING,
+    // ── Conversioni verso il modello unico ──
+
+    private fun IntervalsActivity.toItem(): ActivityItem? {
+        val start = startDateLocal?.let { runCatching { LocalDateTime.parse(it.take(19)) }.getOrNull() } ?: return null
+        return ActivityItem(
+            source = ActivitySource.INTERVALS,
+            kind = when (type) {
+                in RIDE_TYPES -> ActivityKind.RIDE
+                in STRENGTH_TYPES -> ActivityKind.STRENGTH
+                else -> ActivityKind.OTHER
+            },
+            date = start.toLocalDate(),
+            start = start,
+            title = if (type in RIDE_TYPES) name ?: "Uscita" else intervalsTypeName(type) ?: name ?: "Attività",
+            durationSec = movingTimeSec,
+            distanceM = distance,
+            load = trainingLoad,
+            normalizedW = normalizedWatts,
+            avgW = avgWatts,
+            avgHr = avgHr,
+            preferredName = name?.startsWith("MyWhoosh") == true,
+        )
+    }
+
+    private fun MyWhooshActivity.toItem(): ActivityItem {
+        val start = LocalDateTime.ofInstant(Instant.ofEpochSecond(startEpochSec), zone)
+        return ActivityItem(
+            source = ActivitySource.MYWHOOSH,
+            kind = ActivityKind.RIDE,
+            date = start.toLocalDate(),
+            start = start,
+            title = name,
+            durationSec = durationSec.takeIf { it > 0 },
+            distanceM = distanceM.takeIf { it > 0 },
+            avgW = avgPowerW,
+            avgHr = avgHr,
+        )
+    }
+
+    private fun HealthWorkout.toItem(): ActivityItem = ActivityItem(
+        source = ActivitySource.HEALTH_CONNECT,
+        kind = when (type) {
+            in cyclingTypes -> ActivityKind.RIDE
+            in strengthTypes -> ActivityKind.STRENGTH
+            else -> ActivityKind.OTHER
+        },
+        date = date,
+        start = start,
+        title = title?.takeIf { it.isNotBlank() } ?: exerciseName(type),
+        durationSec = (durationMin * 60).toInt(),
     )
-
-    private fun describe(a: IntervalsActivity, title: String): String = buildList {
-        add(title)
-        a.movingTimeSec?.let { add("${it / 60} min") }
-        a.distance?.takeIf { it > 0 }?.let { add("${(it / 1000).roundToInt()} km") }
-        a.trainingLoad?.let { add("carico $it") }
-        a.normalizedWatts?.let { add("NP $it W") }
-    }.joinToString(" · ")
-
-    /** Tra due copie della stessa seduta tiene quella con più dati; a parità quella di MyWhoosh (nome del percorso). */
-    private fun intervalsScore(a: IntervalsActivity): Int =
-        listOfNotNull(a.movingTimeSec, a.distance, a.trainingLoad, a.normalizedWatts, a.avgWatts, a.avgHr).size * 2 +
-            (if (a.name?.startsWith("MyWhoosh") == true) 1 else 0)
 
     private fun intervalsTypeName(type: String?): String? = when (type) {
         "WeightTraining" -> "Pesi"

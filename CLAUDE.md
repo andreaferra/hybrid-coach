@@ -6,9 +6,9 @@ Istruzioni per Claude Code su questo repository. Rispondi e commenta il codice i
 
 **Hybrid Coach**: app Android personale per chi fa ciclismo + palestra. Mostra un riepilogo giorno per giorno (ultimi 14 giorni) che unisce:
 
-- **Bici** da Intervals.icu (API key personale dell'utente)
+- **Attività** da Intervals.icu (API key), MyWhoosh (login, API non ufficiali), Health Connect (qualsiasi app, es. Garmin) e inserite a mano, senza doppioni
 - **Palestra** registrata a mano nell'app (database locale Room)
-- **Recupero** da Garmin tramite Health Connect (HRV, FC a riposo, sonno, altre attività)
+- **Recupero** da Health Connect e dal benessere Intervals (HRV, FC a riposo, sonno, fatica/forma)
 
 Nessun backend: tutti i dati restano sul telefono. Un coach AI (Claude via Supabase Edge Function) esisteva nel primo commit (`badbd63`) ed è stato **tolto di proposito** in `66840d7`: non reintrodurlo se non richiesto esplicitamente.
 
@@ -32,33 +32,40 @@ Tutto il codice è in `android/app/src/main/java/it/andreaferra/hybridcoach/`:
 | File | Ruolo |
 |---|---|
 | `HybridCoachApp.kt` | `Application` + `AppContainer` (DI manuale: OkHttp, settings, DAO, repository) |
-| `data/GymDatabase.kt` | Entity `GymEntry` (una riga = un esercizio in un giorno, `epochDay` come data), `GymDao`, database Room |
-| `data/SettingsStore.kt` | DataStore: ID atleta e API key Intervals, obiettivo (oggi non usato) |
+| `data/GymDatabase.kt` | Room v2: `GymEntry` (esercizio di palestra) e `ManualActivity` (attività inserita a mano, ora facoltativa); migrazione 1→2 |
+| `data/SettingsStore.kt` | DataStore: ID atleta Intervals, obiettivo, email MyWhoosh; API key Intervals e token MyWhoosh **cifrati** con `SecretBox` (migra la vecchia API key in chiaro) |
+| `data/SecretBox.kt` | Cifratura AES-GCM con chiave nell'Android Keystore (EncryptedSharedPreferences è deprecato) |
+| `mywhoosh/MyWhooshClient.kt`, `MyWhooshParser.kt` | Login e elenco attività MyWhoosh, portati da `andreaferra/mywhoosh2garmin`; parser tollerante testato |
+| `summary/Activities.kt` | Modello unico `ActivityItem` (fonte, tipo, ora, metriche) e `mergeActivities` per unire tutte le fonti senza doppioni |
 | `health/HealthRepository.kt` | Permessi e letture Health Connect, con paginazione; legge ogni tipo solo se il suo permesso è concesso; `diagnostics()` per la verifica fonti; aggrega per giorno (HRV media, FC riposo minima, sonno attribuito al giorno del risveglio) |
 | `intervals/IntervalsClient.kt` | `GET .../activities` e `GET .../wellness` (HRV Garmin, sonno, FC riposo, fatica `atl` e forma `ctl`), Basic auth con utente `API_KEY` |
 | `summary/Readiness.kt` | Punteggio di prontezza 0-100 e fasce `READINESS_BANDS` con consiglio (funzioni pure, testate in `ReadinessTest`) |
 | `summary/SummaryRepository.kt` | Unisce le tre fonti in `Summary`/`DaySummary`; raccoglie gli errori come `warnings` invece di fallire |
 | `ui/ViewModels.kt` | `TodayViewModel`, `GymViewModel`, `SettingsViewModel` + factory `appViewModelFactory` |
-| `ui/MainActivity.kt` | Scaffold con bottom bar e Navigation Compose (Oggi, Palestra, Impostazioni) |
+| `ui/Theme.kt` | Tema scuro (sempre), colori `HcColors`, componenti `HcCard`, `StatTile`, `SectionTitle` |
+| `ui/MainActivity.kt` | Scaffold con bottom bar e Navigation Compose (Oggi, Registra, Impostazioni). Niente menù laterale: con 3 sezioni la barra in basso è più comoda |
 | `ui/ReadinessViews.kt` | Card prontezza: spiegazione (icona ⓘ), grafico 14 giorni con fasce colorate (Canvas, tocco per il valore), legenda macro stati |
 | `ui/TodayScreen.kt` | Riepilogo settimanale, recupero di oggi rispetto alla media, schede dei 14 giorni |
-| `ui/GymScreen.kt` | Inserimento ed elenco esercizi |
-| `ui/SettingsScreen.kt` | Credenziali Intervals e obiettivo |
+| `ui/GymScreen.kt` | Scheda "Registra": sottoschede Attività (inserimento manuale) e Palestra |
+| `ui/SettingsScreen.kt` | Riquadri Intervals, MyWhoosh (login), Obiettivo, Verifica fonti |
 | `ui/PrivacyActivity.kt` | Spiegazione dell'uso dei dati, richiesta da Health Connect (intent `ACTION_SHOW_PERMISSIONS_RATIONALE` e alias per Android 14+ nel manifest) |
 
 ## Regole del dominio da rispettare
 
-- **Doppioni** (logica in `summary/Dedup.kt`, testata in `src/test/.../DedupTest.kt`):
-  - su Intervals la stessa seduta può comparire due volte (MyWhoosh la carica direttamente e la copia riscritta da mywhoosh2garmin arriva via Garmin): si tiene una copia sola, quella con più dati (a parità, quella col nome MyWhoosh);
-  - se Intervals è configurato, da Health Connect si escludono le attività di ciclismo (`EXERCISE_TYPE_BIKING`, `BIKING_STATIONARY`) e ogni seduta che corrisponde a una di Intervals (es. i pesi Garmin);
-  - due sedute sono la stessa se iniziano a meno di 10 minuti e la durata differisce al massimo del 15% o di 3 minuti.
+- **Doppioni** (`summary/Dedup.kt` + `summary/Activities.kt`, testati in `DedupTest` e `ActivitiesTest`):
+  - tutte le attività (Intervals, MyWhoosh, Health Connect, manuali) passano da `mergeActivities`: due sedute dello **stesso tipo** sono la stessa se iniziano a meno di 10 minuti e la durata differisce al massimo del 15% o di 3 minuti;
+  - tra i doppioni si tiene quella con più dati (`richness`); a parità vince la fonte con rank più alto (Intervals > MyWhoosh > Health Connect > Manuale) e, dentro Intervals, la copia col nome "MyWhoosh";
+  - le attività senza ora (manuali senza ora) non si scartano mai;
+  - se Intervals è configurato, da Health Connect si escludono comunque le attività di ciclismo (`EXERCISE_TYPE_BIKING`, `BIKING_STATIONARY`).
 - **Tipi Intervals:** solo `RIDE_TYPES` contano come bici (carico bici); le altre attività (es. `WeightTraining`) vanno tra le "altre" e i pesi contano nelle sedute di forza della settimana.
 - **Recupero:** HRV preferibilmente dal benessere Intervals (Garmin non lo manda a Health Connect); FC a riposo e sonno da Health Connect, con Intervals come riserva.
 - **Prontezza** (`summary/Readiness.kt`): media pesata di componenti 0-100 (sonno stanotte 20%, sonno 3 notti 10%, HRV vs media 25%, FC riposo vs media 15%, carico ATL/CTL 20%, forza ieri/l'altro ieri 10%); i componenti senza dati si escludono e il peso si ridistribuisce; servono almeno 2 componenti. Fasce come Garmin (95/75/50/25). Lo storico dei 14 giorni usa per ogni giorno le medie dei 14 giorni precedenti (per questo si leggono 28 giorni di recupero). Non è il Training Readiness di Garmin, che non è leggibile.
 - **Fonti indipendenti:** se una fonte fallisce (permessi mancanti, Intervals giù), il riepilogo deve comunque mostrare le altre e un avviso.
 - **Health Connect:** ogni nuovo tipo di record richiede di aggiornare *insieme* il set `permissions` in `HealthRepository` e i `<uses-permission android:name="android.permission.health.READ_...">` nel manifest. Garmin non scrive tutto (per esempio Body Battery non è un tipo di Health Connect).
 - **Niente Strava:** scelta voluta per via dei termini della sua API.
-- **Segreti:** l'API key di Intervals sta solo nel DataStore del telefono; non metterla in codice, log o file versionati.
+- **Segreti:** API key Intervals e token MyWhoosh solo cifrati con `SecretBox` nel DataStore; la password MyWhoosh non si salva; la UI non mostra mai la chiave salvata. Niente segreti in codice, log o file versionati.
+- **MyWhoosh:** API non ufficiali, possono cambiare. Su 401 la sessione si cancella e l'utente rifà l'accesso.
+- **Attività manuali:** carico stimato da durata e RPE (`estimatedLoad`, ~TSS), mostrato con "≈" e non usato per scegliere tra doppioni.
 
 ## Comandi
 

@@ -6,6 +6,7 @@ import it.andreaferra.hybridcoach.data.GymDatabase
 import it.andreaferra.hybridcoach.data.SettingsStore
 import it.andreaferra.hybridcoach.health.HealthRepository
 import it.andreaferra.hybridcoach.intervals.IntervalsClient
+import it.andreaferra.hybridcoach.mywhoosh.MyWhooshClient
 import it.andreaferra.hybridcoach.summary.SummaryRepository
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
@@ -18,10 +19,13 @@ class AppContainer(context: Context) {
         .build()
 
     val settings = SettingsStore(context)
-    val gymDao = GymDatabase.get(context).gymDao()
+    private val db = GymDatabase.get(context)
+    val gymDao = db.gymDao()
+    val manualDao = db.manualActivityDao()
     val health = HealthRepository(context)
     val intervals = IntervalsClient(http)
-    val summary = SummaryRepository(health, intervals, gymDao, settings)
+    val myWhoosh = MyWhooshClient(http)
+    val summary = SummaryRepository(health, intervals, myWhoosh, gymDao, manualDao, settings)
 }
 
 class HybridCoachApp : Application() {

@@ -7,6 +7,8 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import it.andreaferra.hybridcoach.AppContainer
 import it.andreaferra.hybridcoach.data.GymEntry
+import it.andreaferra.hybridcoach.data.ManualActivity
+import it.andreaferra.hybridcoach.summary.ActivityKind
 import it.andreaferra.hybridcoach.data.UserSettings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -69,14 +71,75 @@ class GymViewModel(private val c: AppContainer) : ViewModel() {
     fun delete(entry: GymEntry) {
         viewModelScope.launch { c.gymDao.delete(entry) }
     }
+
+    // ── Attività inserite a mano ──
+
+    val manual: StateFlow<List<ManualActivity>> =
+        c.manualDao.observeAll().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun addManual(
+        kind: ActivityKind, title: String, date: LocalDate, startMinute: Int?,
+        durationMin: Int, distanceKm: Double?, rpe: Int?,
+    ) {
+        viewModelScope.launch {
+            c.manualDao.insert(
+                ManualActivity(
+                    epochDay = date.toEpochDay(),
+                    startMinute = startMinute,
+                    kind = kind.name,
+                    title = title.trim().ifBlank { kindLabel(kind) },
+                    durationMin = durationMin,
+                    distanceKm = distanceKm,
+                    rpe = rpe,
+                )
+            )
+        }
+    }
+
+    fun deleteManual(a: ManualActivity) {
+        viewModelScope.launch { c.manualDao.delete(a) }
+    }
+}
+
+fun kindLabel(kind: ActivityKind) = when (kind) {
+    ActivityKind.RIDE -> "Bici"
+    ActivityKind.STRENGTH -> "Forza"
+    ActivityKind.OTHER -> "Altro"
 }
 
 class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     val settings: StateFlow<UserSettings> =
         c.settings.settings.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UserSettings())
 
-    fun save(s: UserSettings) {
-        viewModelScope.launch { c.settings.saveSettings(s) }
+    /** [newApiKey] vuota = mantiene quella già salvata (cifrata). */
+    fun save(athleteId: String, goal: String, newApiKey: String) {
+        viewModelScope.launch { c.settings.saveSettings(athleteId, goal, newApiKey) }
+    }
+
+    fun clearApiKey() {
+        viewModelScope.launch { c.settings.clearIntervalsApiKey() }
+    }
+
+    private val _myWhooshStatus = MutableStateFlow<String?>(null)
+    /** Esito dell'ultimo tentativo di accesso a MyWhoosh (null = nessun messaggio). */
+    val myWhooshStatus: StateFlow<String?> = _myWhooshStatus.asStateFlow()
+
+    /** La password serve solo per il login: si salva soltanto il token, cifrato. */
+    fun myWhooshLogin(email: String, password: String) {
+        _myWhooshStatus.value = "Accesso in corso…"
+        viewModelScope.launch {
+            _myWhooshStatus.value = runCatching {
+                val session = c.myWhoosh.login(email, password, c.settings.myWhooshDeviceId())
+                c.settings.saveMyWhooshSession(email, session)
+            }.fold({ "Collegato ✓" }, { "Errore: ${it.message}" })
+        }
+    }
+
+    fun myWhooshLogout() {
+        viewModelScope.launch {
+            c.settings.clearMyWhoosh()
+            _myWhooshStatus.value = null
+        }
     }
 
     private val _diagnostics = MutableStateFlow<List<String>?>(null)
@@ -106,7 +169,7 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
 
             lines += "— Intervals.icu (ultimi $days giorni) —"
             val s = c.settings.current()
-            if (s.intervalsAthleteId.isBlank() || s.intervalsApiKey.isBlank()) {
+            if (!s.intervalsConfigured) {
                 lines += "Non configurato"
             } else {
                 val today = LocalDate.now()
@@ -124,6 +187,17 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
                             "FC riposo ${w.count { it.restingHR != null }}, fatica/forma ${w.count { it.atl != null && it.ctl != null }}"
                     },
                     { "Benessere: errore ${it.message}" },
+                )
+            }
+            lines += "— MyWhoosh (ultimi $days giorni) —"
+            val mw = c.settings.myWhooshSession()
+            if (mw == null) {
+                lines += "Non collegato"
+            } else {
+                val from = LocalDate.now().minusDays(days - 1L).atStartOfDay(java.time.ZoneId.systemDefault()).toEpochSecond()
+                lines += runCatching { c.myWhoosh.activitiesSince(mw, from) }.fold(
+                    { "${it.size} attività" + (it.firstOrNull()?.let { a -> ", ultima: ${a.name}" } ?: "") },
+                    { "Errore: ${it.message}" },
                 )
             }
             _diagnostics.value = lines

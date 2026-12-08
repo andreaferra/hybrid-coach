@@ -8,38 +8,107 @@ import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import java.util.UUID
 
 private val Context.dataStore by preferencesDataStore(name = "settings")
 
 data class UserSettings(
     val intervalsAthleteId: String = "",
+    /** Già decifrata, solo in memoria: non mostrarla nella UI né scriverla nei log. */
     val intervalsApiKey: String = "",
     val goal: String = "",
-)
+    val myWhooshEmail: String = "",
+    val myWhooshLoggedIn: Boolean = false,
+) {
+    val intervalsConfigured get() = intervalsAthleteId.isNotBlank() && intervalsApiKey.isNotBlank()
+}
 
+/** Sessione MyWhoosh: token e id utente ottenuti al login (la password non si salva). */
+data class MyWhooshSession(val token: String, val whooshId: String?)
+
+/**
+ * Impostazioni in DataStore. I segreti (API key Intervals, token MyWhoosh) sono salvati cifrati
+ * con [SecretBox]; le chiavi in chiaro della versione precedente vengono migrate e cancellate.
+ */
 class SettingsStore(private val context: Context) {
 
     private object Keys {
         val athleteId = stringPreferencesKey("intervals_athlete_id")
-        val apiKey = stringPreferencesKey("intervals_api_key")
+        /** Versioni fino alla build 7: API key in chiaro. Letta solo per migrarla. */
+        val apiKeyPlain = stringPreferencesKey("intervals_api_key")
+        val apiKeyEnc = stringPreferencesKey("intervals_api_key_enc")
         val goal = stringPreferencesKey("goal")
+        val mwEmail = stringPreferencesKey("mywhoosh_email")
+        val mwTokenEnc = stringPreferencesKey("mywhoosh_token_enc")
+        val mwWhooshId = stringPreferencesKey("mywhoosh_whoosh_id")
+        val mwDeviceId = stringPreferencesKey("mywhoosh_device_id")
     }
 
     val settings: Flow<UserSettings> = context.dataStore.data.map { it.toSettings() }
 
-    suspend fun current(): UserSettings = settings.first()
+    /** Impostazioni correnti; alla prima lettura cifra l'eventuale API key rimasta in chiaro. */
+    suspend fun current(): UserSettings {
+        migratePlainApiKey()
+        return settings.first()
+    }
 
-    suspend fun saveSettings(s: UserSettings) {
+    /** [newApiKey] vuota = lascia quella già salvata. */
+    suspend fun saveSettings(athleteId: String, goal: String, newApiKey: String) {
         context.dataStore.edit {
-            it[Keys.athleteId] = s.intervalsAthleteId.trim()
-            it[Keys.apiKey] = s.intervalsApiKey.trim()
-            it[Keys.goal] = s.goal.trim()
+            it[Keys.athleteId] = athleteId.trim()
+            it[Keys.goal] = goal.trim()
+            if (newApiKey.isNotBlank()) {
+                it[Keys.apiKeyEnc] = SecretBox.encrypt(newApiKey.trim())
+                it.remove(Keys.apiKeyPlain)
+            }
+        }
+    }
+
+    suspend fun clearIntervalsApiKey() {
+        context.dataStore.edit { it.remove(Keys.apiKeyEnc); it.remove(Keys.apiKeyPlain) }
+    }
+
+    // ── MyWhoosh ──
+
+    suspend fun myWhooshSession(): MyWhooshSession? {
+        val p = context.dataStore.data.first()
+        val token = p[Keys.mwTokenEnc]?.let { SecretBox.decrypt(it) } ?: return null
+        return MyWhooshSession(token, p[Keys.mwWhooshId])
+    }
+
+    suspend fun saveMyWhooshSession(email: String, session: MyWhooshSession) {
+        context.dataStore.edit {
+            it[Keys.mwEmail] = email.trim()
+            it[Keys.mwTokenEnc] = SecretBox.encrypt(session.token)
+            if (session.whooshId != null) it[Keys.mwWhooshId] = session.whooshId else it.remove(Keys.mwWhooshId)
+        }
+    }
+
+    suspend fun clearMyWhoosh() {
+        context.dataStore.edit { it.remove(Keys.mwTokenEnc); it.remove(Keys.mwWhooshId) }
+    }
+
+    /** Id dispositivo per il login MyWhoosh: generato una volta e poi sempre uguale. */
+    suspend fun myWhooshDeviceId(): String {
+        context.dataStore.data.first()[Keys.mwDeviceId]?.let { return it }
+        val id = UUID.randomUUID().toString()
+        context.dataStore.edit { it[Keys.mwDeviceId] = id }
+        return id
+    }
+
+    private suspend fun migratePlainApiKey() {
+        val plain = context.dataStore.data.first()[Keys.apiKeyPlain] ?: return
+        context.dataStore.edit {
+            if (plain.isNotBlank()) it[Keys.apiKeyEnc] = SecretBox.encrypt(plain)
+            it.remove(Keys.apiKeyPlain)
         }
     }
 
     private fun Preferences.toSettings() = UserSettings(
         intervalsAthleteId = this[Keys.athleteId] ?: "",
-        intervalsApiKey = this[Keys.apiKey] ?: "",
+        intervalsApiKey = this[Keys.apiKeyEnc]?.let { SecretBox.decrypt(it) } ?: this[Keys.apiKeyPlain] ?: "",
         goal = this[Keys.goal] ?: "",
+        myWhooshEmail = this[Keys.mwEmail] ?: "",
+        myWhooshLoggedIn = this[Keys.mwTokenEnc] != null,
     )
 }

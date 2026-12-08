@@ -3,25 +3,25 @@ package it.andreaferra.hybridcoach.ui
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Today
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -31,22 +31,21 @@ import it.andreaferra.hybridcoach.HybridCoachApp
 
 private enum class Tab(val route: String, val label: String, val icon: ImageVector) {
     Today("today", "Oggi", Icons.Filled.Today),
-    Gym("gym", "Palestra", Icons.Filled.FitnessCenter),
+    Gym("gym", "Registra", Icons.Filled.AddCircle),
     Settings("settings", "Impostazioni", Icons.Filled.Settings),
 }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        // Barre di sistema chiare su sfondo scuro, sempre (l'app ha solo il tema scuro)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+        )
         val factory = appViewModelFactory((application as HybridCoachApp).container)
         setContent {
-            val colors = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-                dynamicLightColorScheme(LocalContext.current)
-            } else {
-                lightColorScheme()
-            }
-            MaterialTheme(colorScheme = colors) {
+            HybridCoachTheme {
                 AppScaffold(factory)
             }
         }
@@ -60,8 +59,9 @@ private fun AppScaffold(factory: androidx.lifecycle.ViewModelProvider.Factory) {
     val current = backStack?.destination?.route
 
     Scaffold(
+        containerColor = HcColors.Background,
         bottomBar = {
-            NavigationBar {
+            NavigationBar(containerColor = HcColors.Card, tonalElevation = 0.dp) {
                 Tab.entries.forEach { tab ->
                     NavigationBarItem(
                         selected = current == tab.route,
@@ -74,6 +74,13 @@ private fun AppScaffold(factory: androidx.lifecycle.ViewModelProvider.Factory) {
                         },
                         icon = { Icon(tab.icon, contentDescription = tab.label) },
                         label = { Text(tab.label) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = Color.Black,
+                            indicatorColor = HcColors.Accent,
+                            selectedTextColor = HcColors.Accent,
+                            unselectedIconColor = HcColors.Muted,
+                            unselectedTextColor = HcColors.Muted,
+                        ),
                     )
                 }
             }

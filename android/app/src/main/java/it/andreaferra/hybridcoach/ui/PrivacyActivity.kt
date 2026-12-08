@@ -18,13 +18,14 @@ class PrivacyActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme {
+            HybridCoachTheme {
                 Surface(Modifier.fillMaxSize()) {
                     Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text("Come usiamo i tuoi dati", style = MaterialTheme.typography.headlineSmall)
                         Text("Hybrid Coach legge da Health Connect HRV, frequenza cardiaca a riposo, sonno e allenamenti degli ultimi 14 giorni.")
                         Text("I dati vengono letti solo per mostrarti il riepilogo e restano sul telefono: l'app non li invia a nessun server.")
-                        Text("Gli allenamenti di palestra sono salvati solo sul telefono.")
+                        Text("Gli allenamenti di palestra e le attività inserite a mano sono salvati solo sul telefono.")
+                        Text("L'app scarica le tue attività da Intervals.icu e MyWhoosh se li colleghi. L'API key e il token sono salvati cifrati con una chiave dell'Android Keystore; la password MyWhoosh non viene conservata.")
                         Text("Puoi revocare l'accesso in qualsiasi momento dalle impostazioni di Health Connect.")
                     }
                 }

@@ -2,79 +2,162 @@ package it.andreaferra.hybridcoach.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.DirectionsBike
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.ShowChart
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import it.andreaferra.hybridcoach.data.UserSettings
 
 @Composable
 fun SettingsScreen(vm: SettingsViewModel) {
     val saved by vm.settings.collectAsStateWithLifecycle()
     val diagnostics by vm.diagnostics.collectAsStateWithLifecycle()
+    val mwStatus by vm.myWhooshStatus.collectAsStateWithLifecycle()
+
     var athleteId by rememberSaveable { mutableStateOf("") }
-    var apiKey by rememberSaveable { mutableStateOf("") }
+    var apiKey by rememberSaveable { mutableStateOf("") } // vuota: la chiave salvata non si mostra mai
     var goal by rememberSaveable { mutableStateOf("") }
     var loaded by rememberSaveable { mutableStateOf(false) }
+    var mwEmail by rememberSaveable { mutableStateOf("") }
+    var mwPassword by rememberSaveable { mutableStateOf("") }
 
     LaunchedEffect(saved) {
-        if (!loaded && saved != UserSettings()) {
-            athleteId = saved.intervalsAthleteId; apiKey = saved.intervalsApiKey; goal = saved.goal
+        if (!loaded && (saved.intervalsAthleteId.isNotBlank() || saved.goal.isNotBlank() || saved.myWhooshEmail.isNotBlank())) {
+            athleteId = saved.intervalsAthleteId; goal = saved.goal; mwEmail = saved.myWhooshEmail
             loaded = true
         }
     }
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("Impostazioni", style = MaterialTheme.typography.headlineMedium)
-
-        Text("Intervals.icu", style = MaterialTheme.typography.titleMedium)
         Text(
-            "Su intervals.icu: Impostazioni > Developer Settings. L'ID atleta inizia con \"i\".",
-            style = MaterialTheme.typography.bodySmall,
-        )
-        OutlinedTextField(athleteId, { athleteId = it }, label = { Text("ID atleta (es. i123456)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(
-            apiKey, { apiKey = it }, label = { Text("API key") }, singleLine = true,
-            visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth(),
+            "Impostazioni",
+            style = MaterialTheme.typography.headlineLarge,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(top = 20.dp, bottom = 4.dp),
         )
 
-        Text("Obiettivo", style = MaterialTheme.typography.titleMedium)
-        OutlinedTextField(goal, { goal = it }, label = { Text("Es. granfondo a maggio, più forza nelle gambe") }, modifier = Modifier.fillMaxWidth())
-
-        Button(onClick = { vm.save(UserSettings(athleteId, apiKey, goal)) }) { Text("Salva") }
-
-        Text("Verifica fonti", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 16.dp))
-        Text(
-            "Controlla cosa arriva da Health Connect e da Intervals.icu. Salva prima le credenziali.",
-            style = MaterialTheme.typography.bodySmall,
-        )
-        OutlinedButton(onClick = vm::checkSources, enabled = diagnostics?.isEmpty() != true) { Text("Verifica fonti") }
-        // "val d" serve perché su una proprietà delegata ("by") Kotlin non fa lo smart cast dopo il controllo null
-        val d = diagnostics
-        when {
-            d == null -> Unit
-            d.isEmpty() -> CircularProgressIndicator()
-            else -> d.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
+        // ── Intervals.icu ──
+        HcCard(title = "Intervals.icu", icon = Icons.Outlined.ShowChart) {
+            Text(
+                "Uscite, HRV, fatica e forma. Su intervals.icu: Settings > Developer Settings. L'ID atleta inizia con \"i\".",
+                style = MaterialTheme.typography.bodySmall, color = HcColors.Muted,
+            )
+            OutlinedTextField(athleteId, { athleteId = it }, label = { Text("ID atleta (es. i123456)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(
+                apiKey, { apiKey = it },
+                label = { Text(if (saved.intervalsApiKey.isNotBlank()) "API key salvata: lascia vuoto per non cambiarla" else "API key") },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (saved.intervalsApiKey.isNotBlank()) SecureNote("API key salvata cifrata sul telefono")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { vm.save(athleteId, goal, apiKey); apiKey = "" }) { Text("Salva") }
+                if (saved.intervalsApiKey.isNotBlank()) TextButton(onClick = vm::clearApiKey) { Text("Rimuovi chiave") }
+            }
         }
+
+        // ── MyWhoosh ──
+        HcCard(title = "MyWhoosh", icon = Icons.Outlined.DirectionsBike) {
+            if (saved.myWhooshLoggedIn) {
+                Text("Collegato come ${saved.myWhooshEmail}", fontWeight = FontWeight.SemiBold)
+                SecureNote("Token salvato cifrato; la password non viene conservata")
+                OutlinedButton(onClick = vm::myWhooshLogout) { Text("Scollega") }
+            } else {
+                Text(
+                    "Legge le uscite direttamente da MyWhoosh; quelle già presenti su Intervals o Garmin vengono scartate. " +
+                        "Usa API non ufficiali: potrebbero smettere di funzionare.",
+                    style = MaterialTheme.typography.bodySmall, color = HcColors.Muted,
+                )
+                OutlinedTextField(
+                    mwEmail, { mwEmail = it }, label = { Text("Email MyWhoosh") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    mwPassword, { mwPassword = it }, label = { Text("Password") }, singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Button(
+                    enabled = mwEmail.isNotBlank() && mwPassword.isNotBlank(),
+                    onClick = { vm.myWhooshLogin(mwEmail, mwPassword); mwPassword = "" },
+                ) { Text("Accedi") }
+            }
+            mwStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = if (it.startsWith("Errore")) MaterialTheme.colorScheme.error else HcColors.Accent) }
+        }
+
+        // ── Obiettivo ──
+        HcCard(title = "Obiettivo", icon = Icons.Outlined.Flag) {
+            OutlinedTextField(goal, { goal = it }, label = { Text("Es. granfondo a maggio, più forza nelle gambe") }, modifier = Modifier.fillMaxWidth())
+            Button(onClick = { vm.save(athleteId, goal, "") }) { Text("Salva") }
+        }
+
+        // ── Verifica fonti ──
+        HcCard(title = "Verifica fonti", icon = Icons.Outlined.Search) {
+            Text(
+                "Controlla cosa arriva da Health Connect, Intervals.icu e MyWhoosh. Salva prima le credenziali.",
+                style = MaterialTheme.typography.bodySmall, color = HcColors.Muted,
+            )
+            OutlinedButton(onClick = vm::checkSources, enabled = diagnostics?.isEmpty() != true) { Text("Verifica fonti") }
+            // "val d" serve perché su una proprietà delegata ("by") Kotlin non fa lo smart cast dopo il controllo null
+            val d = diagnostics
+            when {
+                d == null -> Unit
+                d.isEmpty() -> CircularProgressIndicator(color = HcColors.Accent)
+                else -> d.forEach { line ->
+                    Text(
+                        line,
+                        style = if (line.startsWith("—")) MaterialTheme.typography.labelLarge else MaterialTheme.typography.bodyMedium,
+                        color = if (line.startsWith("—")) HcColors.Accent else HcColors.Text,
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.size(16.dp))
+    }
+}
+
+@Composable
+private fun SecureNote(text: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Outlined.Lock, contentDescription = null, tint = HcColors.Accent, modifier = Modifier.size(14.dp))
+        Text("  $text", style = MaterialTheme.typography.labelMedium, color = HcColors.Muted)
     }
 }

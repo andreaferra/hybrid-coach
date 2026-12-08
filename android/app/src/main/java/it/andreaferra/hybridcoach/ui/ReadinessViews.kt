@@ -7,7 +7,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -15,9 +18,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -36,6 +39,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
@@ -66,24 +70,23 @@ fun ReadinessCard(r: Readiness, history: List<ReadinessPoint>) {
     var showInfo by remember { mutableStateOf(false) }
     val band = readinessBand(r.score)
 
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    HcCard(
+        title = "Prontezza di oggi",
+        icon = Icons.Outlined.Bolt,
+        trailing = {
+            IconButton(onClick = { showInfo = true }, modifier = Modifier.size(32.dp)) {
+                Icon(Icons.Outlined.Info, contentDescription = "Come si calcola", tint = HcColors.Muted)
+            }
+        },
+    ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Prontezza di oggi", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                IconButton(onClick = { showInfo = true }) {
-                    Icon(Icons.Outlined.Info, contentDescription = "Come si calcola")
+                ReadinessGauge(r.score)
+                Spacer(Modifier.width(16.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(r.level, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = readinessColor(r.score))
+                    Text(band.advice, style = MaterialTheme.typography.bodyMedium, color = HcColors.Text)
                 }
             }
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(
-                    "${r.score}",
-                    style = MaterialTheme.typography.displayMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = readinessColor(r.score),
-                )
-                Text(" / 100 · ${r.level}", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 8.dp))
-            }
-            Text(band.advice, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
 
             // Una riga per componente: barra colorata + punteggio + dato da cui nasce
             r.components.forEach { c ->
@@ -95,9 +98,13 @@ fun ReadinessCard(r: Readiness, history: List<ReadinessPoint>) {
                     LinearProgressIndicator(
                         progress = { c.score / 100f },
                         color = readinessColor(c.score),
-                        modifier = Modifier.fillMaxWidth(),
+                        trackColor = HcColors.Tile,
+                        modifier = Modifier.fillMaxWidth().height(6.dp),
+                        strokeCap = StrokeCap.Round,
+                        gapSize = 0.dp,
+                        drawStopIndicator = {},
                     )
-                    Text(c.detail, style = MaterialTheme.typography.bodySmall)
+                    Text(c.detail, style = MaterialTheme.typography.bodySmall, color = HcColors.Muted)
                 }
             }
 
@@ -106,10 +113,31 @@ fun ReadinessCard(r: Readiness, history: List<ReadinessPoint>) {
                 ReadinessChart(history)
             }
             BandsLegend()
-        }
     }
 
     if (showInfo) ReadinessInfoDialog(r, onDismiss = { showInfo = false })
+}
+
+/** Anello colorato con il punteggio al centro (si riempie in proporzione al punteggio). */
+@Composable
+private fun ReadinessGauge(score: Int) {
+    val color = readinessColor(score)
+    Box(Modifier.size(96.dp), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val stroke = 10.dp.toPx()
+            val inset = stroke / 2
+            val arcSize = Size(size.width - stroke, size.height - stroke)
+            // Arco di 270° aperto in basso, come un contachilometri
+            drawArc(HcColors.Tile, startAngle = 135f, sweepAngle = 270f, useCenter = false,
+                topLeft = Offset(inset, inset), size = arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
+            drawArc(color, startAngle = 135f, sweepAngle = 270f * score / 100f, useCenter = false,
+                topLeft = Offset(inset, inset), size = arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("$score", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, color = HcColors.Text)
+            Text("/ 100", style = MaterialTheme.typography.labelSmall, color = HcColors.Muted)
+        }
+    }
 }
 
 /** Spiegazione completa del punteggio: componenti con peso e regola, e significato delle fasce. */
@@ -117,6 +145,7 @@ fun ReadinessCard(r: Readiness, history: List<ReadinessPoint>) {
 private fun ReadinessInfoDialog(r: Readiness, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = HcColors.Card,
         confirmButton = { TextButton(onClick = onDismiss) { Text("Chiudi") } },
         title = { Text("Come si calcola") },
         text = {
@@ -173,7 +202,7 @@ private val shortDate = DateTimeFormatter.ofPattern("EEE d", Locale.ITALIAN)
 private fun ReadinessChart(points: List<ReadinessPoint>) {
     var selected by remember { mutableStateOf<Int?>(points.indexOfLast { it.score != null }.takeIf { it >= 0 }) }
     val textMeasurer = rememberTextMeasurer()
-    val lineColor = MaterialTheme.colorScheme.onSurface
+    val lineColor = HcColors.Text
     val labelStyle = TextStyle(fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
     selected?.let { i ->
