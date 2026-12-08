@@ -13,6 +13,9 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 
 /** Una riga = un esercizio fatto in un giorno (es. squat 4x6 a 100 kg). */
 @Entity(tableName = "gym_entries")
@@ -36,6 +39,12 @@ interface GymDao {
 
     @Insert
     suspend fun insert(entry: GymEntry)
+
+    @Insert
+    suspend fun insertAll(entries: List<GymEntry>)
+
+    @Query("SELECT * FROM gym_entries")
+    suspend fun all(): List<GymEntry>
 
     @Delete
     suspend fun delete(entry: GymEntry)
@@ -69,6 +78,12 @@ interface ManualActivityDao {
     @Insert
     suspend fun insert(a: ManualActivity)
 
+    @Insert
+    suspend fun insertAll(list: List<ManualActivity>)
+
+    @Query("SELECT * FROM manual_activities")
+    suspend fun all(): List<ManualActivity>
+
     @Delete
     suspend fun delete(a: ManualActivity)
 }
@@ -91,17 +106,71 @@ private val MIGRATION_1_2 = object : Migration(1, 2) {
     }
 }
 
-@Database(entities = [GymEntry::class, ManualActivity::class], version = 2, exportSchema = false)
+/**
+ * Scheda di palestra salvata. [itemsJson]: elenco di [TemplateItem] in JSON
+ * (una colonna sola: le schede si leggono e scrivono sempre intere).
+ */
+@Entity(tableName = "workout_templates")
+data class WorkoutTemplate(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val itemsJson: String,
+)
+
+@Serializable
+data class TemplateItem(val exercise: String, val sets: Int, val reps: Int, val weightKg: Double? = null)
+
+private val templateJson = Json { ignoreUnknownKeys = true }
+
+fun WorkoutTemplate.items(): List<TemplateItem> =
+    runCatching { templateJson.decodeFromString<List<TemplateItem>>(itemsJson) }.getOrDefault(emptyList())
+
+fun templateOf(name: String, items: List<TemplateItem>) =
+    WorkoutTemplate(name = name.trim(), itemsJson = templateJson.encodeToString(items))
+
+@Dao
+interface TemplateDao {
+    @Query("SELECT * FROM workout_templates ORDER BY name")
+    fun observeAll(): Flow<List<WorkoutTemplate>>
+
+    @Query("SELECT * FROM workout_templates")
+    suspend fun all(): List<WorkoutTemplate>
+
+    @Insert
+    suspend fun insert(t: WorkoutTemplate)
+
+    @Insert
+    suspend fun insertAll(list: List<WorkoutTemplate>)
+
+    @Delete
+    suspend fun delete(t: WorkoutTemplate)
+}
+
+/** v2 → v3: aggiunge le schede di palestra. */
+private val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """CREATE TABLE IF NOT EXISTS workout_templates (
+                id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                name TEXT NOT NULL,
+                itemsJson TEXT NOT NULL
+            )"""
+        )
+    }
+}
+
+@Database(entities = [GymEntry::class, ManualActivity::class, WorkoutTemplate::class], version = 3, exportSchema = false)
 abstract class GymDatabase : RoomDatabase() {
     abstract fun gymDao(): GymDao
     abstract fun manualActivityDao(): ManualActivityDao
+    abstract fun templateDao(): TemplateDao
 
     companion object {
         @Volatile private var instance: GymDatabase? = null
 
         fun get(context: Context): GymDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, GymDatabase::class.java, "gym.db")
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
                 .also { instance = it }
         }

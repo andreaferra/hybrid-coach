@@ -18,3 +18,6 @@ supabase/.branches/
 
 # OS
 .DS_Store
+
+# Chiave di firma condivisa: va versionata (vedi android/signing/README.md)
+!android/signing/hybridcoach.keystore

@@ -18,6 +18,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -39,6 +40,10 @@ object HcColors {
     val Accent2 = Color(0xFF4DD0E1)
     val Text = Color(0xFFECEDEF)
     val Muted = Color(0xFF9AA0AA)
+    /** Avvisi: qualcosa manca o va configurato, ma l'app funziona lo stesso. */
+    val Warning = Color(0xFFF5B041)
+    /** Errori veri: un'operazione non è riuscita. */
+    val Error = Color(0xFFFF6B5E)
 }
 
 private val DarkColors = darkColorScheme(
@@ -128,4 +133,14 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) {
         fontWeight = FontWeight.SemiBold,
         modifier = modifier.padding(top = 8.dp, start = 4.dp),
     )
+}
+
+/**
+ * Messaggio breve di conferma (es. "Salvato ✓") in fondo allo schermo.
+ * Uso: val confirm = rememberConfirm(); ... onClick = { vm.save(...); confirm("Salvato ✓") }
+ */
+@Composable
+fun rememberConfirm(): (String) -> Unit {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    return remember(context) { { msg: String -> android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show() } }
 }

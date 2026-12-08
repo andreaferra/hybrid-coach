@@ -40,6 +40,8 @@ data class IntervalsWellness(
     val hrv: Double? = null,
     val sleepSecs: Int? = null,
     val sleepScore: Double? = null,
+    /** Peso in kg (da Garmin o inserito su Intervals). */
+    val weight: Double? = null,
 )
 
 /**

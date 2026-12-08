@@ -1,5 +1,11 @@
+@file:UseSerializers(LocalDateSerializer::class, LocalDateTimeSerializer::class)
+
 package it.andreaferra.hybridcoach.summary
 
+import it.andreaferra.hybridcoach.util.LocalDateSerializer
+import it.andreaferra.hybridcoach.util.LocalDateTimeSerializer
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.UseSerializers
 import java.time.LocalDate
 import java.time.LocalDateTime
 import kotlin.math.roundToInt
@@ -9,9 +15,11 @@ import kotlin.math.roundToInt
  * Funzioni pure: testate in ActivitiesTest.
  */
 
+@Serializable
 enum class ActivityKind { RIDE, STRENGTH, OTHER }
 
 /** Fonti in ordine di preferenza a parità di dati: Intervals ha il carico calcolato, il manuale è l'ultima scelta. */
+@Serializable
 enum class ActivitySource(val label: String, val rank: Int) {
     INTERVALS("Intervals", 4),
     MYWHOOSH("MyWhoosh", 3),
@@ -19,6 +27,7 @@ enum class ActivitySource(val label: String, val rank: Int) {
     MANUAL("Manuale", 1),
 }
 
+@Serializable
 data class ActivityItem(
     val source: ActivitySource,
     val kind: ActivityKind,

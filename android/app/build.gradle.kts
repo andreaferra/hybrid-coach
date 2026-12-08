@@ -14,13 +14,36 @@ android {
         applicationId = "it.andreaferra.hybridcoach"
         minSdk = 28
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        // In CI il numero di build diventa versionCode: Android accetta l'aggiornamento solo se cresce
+        val buildNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+        versionCode = buildNumber
+        versionName = "0.2.$buildNumber"
+    }
+
+    // Chiave di firma condivisa (vedi signing/README.md): sempre la stessa, così ogni nuova
+    // build si installa sopra la precedente senza perdere i dati. Se in CI ci sono i segreti
+    // SIGNING_*, si usano quelli.
+    signingConfigs {
+        create("shared") {
+            val storeFromEnv = System.getenv("SIGNING_KEYSTORE_PATH")
+            storeFile = if (storeFromEnv != null) file(storeFromEnv) else rootProject.file("signing/hybridcoach.keystore")
+            storePassword = System.getenv("SIGNING_STORE_PASSWORD") ?: "hybridcoach"
+            keyAlias = System.getenv("SIGNING_KEY_ALIAS") ?: "hybridcoach"
+            keyPassword = System.getenv("SIGNING_KEY_PASSWORD") ?: "hybridcoach"
+        }
     }
 
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("shared")
+            applicationIdSuffix = ".debug" // la debug convive con la release sul telefono
+        }
         release {
-            isMinifyEnabled = false
+            // R8: toglie codice e risorse non usati (APK molto più leggero)
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            signingConfig = signingConfigs.getByName("shared")
         }
     }
     compileOptions {
@@ -32,6 +55,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
@@ -64,6 +88,12 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+
+    // Lavori in background (notifica mattutina, aggiornamento widget)
+    implementation("androidx.work:work-runtime-ktx:2.9.1")
+    // Widget nella schermata Home
+    implementation("androidx.glance:glance-appwidget:1.1.1")
+    implementation("androidx.glance:glance-material3:1.1.1")
 
     testImplementation("junit:junit:4.13.2")
 }

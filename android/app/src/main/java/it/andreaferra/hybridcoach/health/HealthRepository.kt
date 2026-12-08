@@ -1,5 +1,11 @@
+@file:UseSerializers(LocalDateSerializer::class, LocalDateTimeSerializer::class)
+
 package it.andreaferra.hybridcoach.health
 
+import it.andreaferra.hybridcoach.util.LocalDateSerializer
+import it.andreaferra.hybridcoach.util.LocalDateTimeSerializer
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.UseSerializers
 import android.content.Context
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.permission.HealthPermission
@@ -8,6 +14,9 @@ import androidx.health.connect.client.records.HeartRateVariabilityRmssdRecord
 import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.RestingHeartRateRecord
 import androidx.health.connect.client.records.SleepSessionRecord
+import androidx.health.connect.client.records.WeightRecord
+import androidx.health.connect.client.feature.ExperimentalFeatureAvailabilityApi
+import androidx.health.connect.client.HealthConnectFeatures
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import java.time.Duration
@@ -17,6 +26,7 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import kotlin.reflect.KClass
 
+@Serializable
 data class DailyRecovery(
     val date: LocalDate,
     val hrvMs: Double?,
@@ -47,9 +57,24 @@ class HealthRepository(private val context: Context) {
         HeartRateVariabilityRmssdRecord::class to "HRV",
         RestingHeartRateRecord::class to "FC a riposo",
         SleepSessionRecord::class to "Sonno",
+        WeightRecord::class to "Peso",
     )
 
     val permissions: Set<String> = types.keys.map { HealthPermission.getReadPermission(it) }.toSet()
+
+    /**
+     * Lettura in background (notifica del mattino, widget): permesso separato, disponibile solo
+     * sulle versioni recenti di Health Connect. Se manca, il lavoro in background usa solo Intervals.
+     */
+    @OptIn(ExperimentalFeatureAvailabilityApi::class)
+    fun backgroundReadAvailable(): Boolean = isAvailable() && runCatching {
+        client.features.getFeatureStatus(HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_IN_BACKGROUND) ==
+            HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
+    }.getOrDefault(false)
+
+    /** Permessi da chiedere: quelli dei dati più, se disponibile, la lettura in background. */
+    fun permissionsToRequest(): Set<String> =
+        if (backgroundReadAvailable()) permissions + HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND else permissions
 
     fun isAvailable(): Boolean =
         HealthConnectClient.getSdkStatus(context) == HealthConnectClient.SDK_AVAILABLE
@@ -97,6 +122,16 @@ class HealthRepository(private val context: Context) {
         }.reversed()
     }
 
+    /** Peso per giorno (l'ultima misura del giorno), in kg. */
+    suspend fun weights(days: Int, granted: Set<String>): Map<LocalDate, Double> {
+        if (!granted.canRead(WeightRecord::class)) return emptyMap()
+        val zone = ZoneId.systemDefault()
+        val start = LocalDate.now(zone).minusDays(days.toLong() - 1).atStartOfDay(zone).toInstant()
+        return read(WeightRecord::class, start, Instant.now())
+            .groupBy { it.time.atZone(zone).toLocalDate() }
+            .mapValues { (_, v) -> v.maxBy { it.time }.weight.inKilograms }
+    }
+
     suspend fun workouts(days: Int, granted: Set<String>): List<HealthWorkout> {
         if (!granted.canRead(ExerciseSessionRecord::class)) return emptyList()
         val zone = ZoneId.systemDefault()
@@ -136,6 +171,7 @@ class HealthRepository(private val context: Context) {
         HeartRateVariabilityRmssdRecord::class -> read(HeartRateVariabilityRmssdRecord::class, start, end)
         RestingHeartRateRecord::class -> read(RestingHeartRateRecord::class, start, end)
         SleepSessionRecord::class -> read(SleepSessionRecord::class, start, end)
+        WeightRecord::class -> read(WeightRecord::class, start, end)
         else -> emptyList()
     }
 

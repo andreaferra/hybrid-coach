@@ -2,7 +2,9 @@ package it.andreaferra.hybridcoach.data
 
 import android.content.Context
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -19,6 +21,12 @@ data class UserSettings(
     val goal: String = "",
     val myWhooshEmail: String = "",
     val myWhooshLoggedIn: Boolean = false,
+    /** Notifica del mattino con la prontezza. */
+    val morningNotification: Boolean = false,
+    /** Minuti dalla mezzanotte (default 7:30). */
+    val morningTimeMinute: Int = 7 * 60 + 30,
+    /** Token GitHub facoltativo (solo lettura) per controllare gli aggiornamenti: già decifrato, solo in memoria. */
+    val githubToken: String = "",
 ) {
     val intervalsConfigured get() = intervalsAthleteId.isNotBlank() && intervalsApiKey.isNotBlank()
 }
@@ -42,6 +50,9 @@ class SettingsStore(private val context: Context) {
         val mwTokenEnc = stringPreferencesKey("mywhoosh_token_enc")
         val mwWhooshId = stringPreferencesKey("mywhoosh_whoosh_id")
         val mwDeviceId = stringPreferencesKey("mywhoosh_device_id")
+        val morningOn = booleanPreferencesKey("morning_notification")
+        val morningMinute = intPreferencesKey("morning_minute")
+        val githubTokenEnc = stringPreferencesKey("github_token_enc")
     }
 
     val settings: Flow<UserSettings> = context.dataStore.data.map { it.toSettings() }
@@ -64,8 +75,33 @@ class SettingsStore(private val context: Context) {
         }
     }
 
+    /** Ripristino da backup: riempie solo i campi ancora vuoti, senza toccare quelli già impostati. */
+    suspend fun restoreIfEmpty(athleteId: String, goal: String, myWhooshEmail: String) {
+        context.dataStore.edit {
+            if (it[Keys.athleteId].isNullOrBlank() && athleteId.isNotBlank()) it[Keys.athleteId] = athleteId
+            if (it[Keys.goal].isNullOrBlank() && goal.isNotBlank()) it[Keys.goal] = goal
+            if (it[Keys.mwEmail].isNullOrBlank() && myWhooshEmail.isNotBlank()) it[Keys.mwEmail] = myWhooshEmail
+        }
+    }
+
     suspend fun clearIntervalsApiKey() {
         context.dataStore.edit { it.remove(Keys.apiKeyEnc); it.remove(Keys.apiKeyPlain) }
+    }
+
+    // ── Notifica e aggiornamenti ──
+
+    suspend fun saveMorningNotification(enabled: Boolean, minuteOfDay: Int) {
+        context.dataStore.edit {
+            it[Keys.morningOn] = enabled
+            it[Keys.morningMinute] = minuteOfDay
+        }
+    }
+
+    /** Vuoto = cancella il token. */
+    suspend fun saveGithubToken(token: String) {
+        context.dataStore.edit {
+            if (token.isBlank()) it.remove(Keys.githubTokenEnc) else it[Keys.githubTokenEnc] = SecretBox.encrypt(token.trim())
+        }
     }
 
     // ── MyWhoosh ──
@@ -110,5 +146,8 @@ class SettingsStore(private val context: Context) {
         goal = this[Keys.goal] ?: "",
         myWhooshEmail = this[Keys.mwEmail] ?: "",
         myWhooshLoggedIn = this[Keys.mwTokenEnc] != null,
+        morningNotification = this[Keys.morningOn] ?: false,
+        morningTimeMinute = this[Keys.morningMinute] ?: (7 * 60 + 30),
+        githubToken = this[Keys.githubTokenEnc]?.let { SecretBox.decrypt(it) } ?: "",
     )
 }

@@ -20,6 +20,9 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.MonitorWeight
+import androidx.compose.material.icons.outlined.ShowChart
+import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -33,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.health.connect.client.PermissionController
@@ -42,7 +46,9 @@ import it.andreaferra.hybridcoach.summary.ActivityKind
 import it.andreaferra.hybridcoach.summary.ActivitySource
 import it.andreaferra.hybridcoach.summary.DaySummary
 import it.andreaferra.hybridcoach.summary.Summary
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -53,6 +59,8 @@ private val headerDate = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.ITALI
 fun TodayScreen(vm: TodayViewModel, exportVm: ExportViewModel) {
     val state by vm.state.collectAsStateWithLifecycle()
     val granted by vm.healthGranted.collectAsStateWithLifecycle()
+    val update by vm.update.collectAsStateWithLifecycle()
+    val uriHandler = LocalUriHandler.current
     val permissionLauncher = rememberLauncherForActivityResult(
         PermissionController.createRequestPermissionResultContract()
     ) { vm.onPermissionsChanged() }
@@ -70,6 +78,18 @@ fun TodayScreen(vm: TodayViewModel, exportVm: ExportViewModel) {
                         style = MaterialTheme.typography.labelLarge, color = HcColors.Muted,
                     )
                     Text("Oggi", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+                    (state as? SummaryState.Ready)?.let { r ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "Aggiornato " + updatedLabel(r.updatedAtMillis),
+                                style = MaterialTheme.typography.labelMedium, color = HcColors.Muted,
+                            )
+                            if (r.refreshing) {
+                                Spacer(Modifier.width(8.dp))
+                                CircularProgressIndicator(Modifier.size(12.dp), color = HcColors.Accent, strokeWidth = 2.dp)
+                            }
+                        }
+                    }
                 }
                 // Esporta subito 14 giorni per un'AI; più opzioni in Impostazioni > Esporta per AI
                 IconButton(onClick = { exportVm.export(14, "", share = true) }) {
@@ -79,13 +99,22 @@ fun TodayScreen(vm: TodayViewModel, exportVm: ExportViewModel) {
             }
         }
 
+        update?.let { u ->
+            item {
+                HcCard(title = "Aggiornamento disponibile", icon = Icons.Outlined.SystemUpdate) {
+                    Text("È uscita la build ${u.buildNumber}. Si installa sopra quella attuale senza perdere i dati.")
+                    Button(onClick = { uriHandler.openUri(u.url) }) { Text("Scarica") }
+                }
+            }
+        }
+
         if (!vm.healthAvailable) {
             item { HcCard { Text("Health Connect non è disponibile su questo telefono (serve Android 14 o l'app Health Connect).") } }
         } else if (!granted) {
             item {
                 HcCard(title = "Dati di recupero", icon = Icons.Outlined.FavoriteBorder) {
                     Text("Serve l'accesso a HRV, FC a riposo, sonno e allenamenti che Garmin Connect scrive in Health Connect.")
-                    Button(onClick = { permissionLauncher.launch(vm.healthPermissions) }) { Text("Concedi accesso") }
+                    Button(onClick = { permissionLauncher.launch(vm.healthPermissions()) }) { Text("Concedi accesso") }
                 }
             }
         }
@@ -100,11 +129,20 @@ fun TodayScreen(vm: TodayViewModel, exportVm: ExportViewModel) {
             is SummaryState.Ready -> {
                 s.summary.readiness?.let { r -> item { ReadinessCard(r, s.summary.readinessHistory) } }
                 item { WeekCard(s.summary) }
+                if (s.summary.load.isNotEmpty()) item { LoadCard(s.summary) }
                 item { RecoveryCard(s.summary) }
+                if (s.summary.weight.size >= 2) item { WeightCard(s.summary) }
                 if (s.summary.warnings.isNotEmpty()) {
                     item {
+                        // Avvisi, non errori: l'app mostra comunque i dati delle altre fonti
                         HcCard(title = "Avvisi", icon = Icons.Outlined.WarningAmber) {
-                            s.summary.warnings.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+                            s.summary.warnings.forEach { w ->
+                                Row(verticalAlignment = Alignment.Top) {
+                                    Text("•", color = HcColors.Warning)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(w, style = MaterialTheme.typography.bodySmall, color = HcColors.Warning)
+                                }
+                            }
                         }
                     }
                 }
@@ -130,6 +168,64 @@ private fun WeekCard(summary: Summary) {
             StatTile("${summary.weeklyOther}", "altro", Modifier.weight(1f))
         }
     }
+}
+
+/** Carico unico bici + palestra: fatica (7 gg), forma (42 gg), freschezza = forma − fatica. */
+@Composable
+private fun LoadCard(summary: Summary) {
+    val today = summary.load.last()
+    val tsb = today.tsb.roundToInt()
+    HcCard(title = "Carico bici + palestra", icon = Icons.Outlined.ShowChart) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StatTile("${today.atl.roundToInt()}", "fatica", Modifier.weight(1f), valueColor = HcColors.Accent2)
+            StatTile("${today.ctl.roundToInt()}", "forma", Modifier.weight(1f), valueColor = HcColors.Accent)
+            StatTile(
+                (if (tsb > 0) "+" else "") + tsb, "freschezza", Modifier.weight(1f),
+                valueColor = when {
+                    tsb < -25 -> Color(0xFFFF6B5E)
+                    tsb < -10 -> Color(0xFFE67E22)
+                    else -> HcColors.Text
+                },
+            )
+        }
+        Text(
+            "Settimana: ${summary.weeklyTotalLoad} di carico (bici ${summary.weeklyLoad}, forza ${summary.weeklyStrengthLoad}). " +
+                "Freschezza molto negativa = accumulo di fatica.",
+            style = MaterialTheme.typography.bodySmall, color = HcColors.Muted,
+        )
+        LineChart(
+            listOf(
+                ChartSeries("Fatica", HcColors.Accent2, summary.load.map { it.date to it.atl }),
+                ChartSeries("Forma", HcColors.Accent, summary.load.map { it.date to it.ctl }),
+            ),
+        )
+    }
+}
+
+@Composable
+private fun WeightCard(summary: Summary) {
+    val last = summary.weight.last()
+    val first = summary.weight.first()
+    val diff = last.kg - first.kg
+    HcCard(title = "Peso", icon = Icons.Outlined.MonitorWeight) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StatTile("%.1f".format(Locale.ITALIAN, last.kg), "kg", Modifier.weight(1f))
+            StatTile(
+                (if (diff > 0) "+" else "") + "%.1f".format(Locale.ITALIAN, diff), "kg da ${first.date.format(shortDay)}",
+                Modifier.weight(1f),
+            )
+        }
+        LineChart(listOf(ChartSeries("Peso", HcColors.Accent, summary.weight.map { it.date to it.kg })), decimals = 1)
+    }
+}
+
+private val shortDay = DateTimeFormatter.ofPattern("d MMM", Locale.ITALIAN)
+private val timeFmt = DateTimeFormatter.ofPattern("HH:mm")
+
+/** "alle 07:30" se oggi, altrimenti "il 7 dic alle 21:10". */
+private fun updatedLabel(millis: Long): String {
+    val t = Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault())
+    return if (t.toLocalDate() == LocalDate.now()) "alle ${t.format(timeFmt)}" else "il ${t.format(shortDay)} alle ${t.format(timeFmt)}"
 }
 
 @Composable

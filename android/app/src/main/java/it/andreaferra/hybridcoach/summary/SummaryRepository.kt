@@ -1,5 +1,11 @@
+@file:UseSerializers(LocalDateSerializer::class, LocalDateTimeSerializer::class)
+
 package it.andreaferra.hybridcoach.summary
 
+import it.andreaferra.hybridcoach.util.LocalDateSerializer
+import it.andreaferra.hybridcoach.util.LocalDateTimeSerializer
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.UseSerializers
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import it.andreaferra.hybridcoach.data.GymDao
 import it.andreaferra.hybridcoach.data.ManualActivityDao
@@ -18,6 +24,7 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import kotlin.math.roundToInt
 
+@Serializable
 data class DaySummary(
     val date: LocalDate,
     /** Attività del giorno da tutte le fonti, già senza doppioni. */
@@ -27,8 +34,10 @@ data class DaySummary(
     val recovery: DailyRecovery?,
 )
 
+@Serializable
 data class ReadinessPoint(val date: LocalDate, val score: Int?)
 
+@Serializable
 data class Summary(
     val days: List<DaySummary>,
     val hrvAvg: Int?,
@@ -42,7 +51,16 @@ data class Summary(
     /** Punteggio giorno per giorno, dal più vecchio a oggi (null dove mancano dati). */
     val readinessHistory: List<ReadinessPoint>,
     val warnings: List<String>,
+    /** Carico unico bici + palestra: fatica, forma e freschezza per i giorni mostrati (dal più vecchio). */
+    val load: List<LoadPoint> = emptyList(),
+    val weeklyStrengthLoad: Int = 0,
+    val weeklyTotalLoad: Int = 0,
+    /** Peso per giorno (kg), ultime 8 settimane, dal più vecchio. */
+    val weight: List<WeightPoint> = emptyList(),
 )
+
+@Serializable
+data class WeightPoint(val date: LocalDate, val kg: Double)
 
 /** Tipi di attività Intervals.icu considerati bici. */
 private val RIDE_TYPES = setOf(
@@ -83,8 +101,9 @@ class SummaryRepository(
         // Per lo storico della prontezza servono dati da prima del periodo mostrato:
         // 14 giorni in più per le medie di HRV/FC, 2 giorni in più per la palestra di "ieri"
         val baselineDays = days + 14
-        val baselineFrom = today.minusDays(baselineDays.toLong() - 1)
-        val activitiesFrom = from.minusDays(2)
+        // Il carico (fatica/forma) ha bisogno di più storia: 8 settimane di attività e palestra
+        val loadDays = 56
+        val activitiesFrom = today.minusDays(loadDays.toLong() - 1)
         val useIntervals = s.intervalsConfigured
 
         if (!useIntervals && !s.myWhooshLoggedIn) {
@@ -98,15 +117,15 @@ class SummaryRepository(
                 .getOrDefault(emptyList())
         } else emptyList()
         val wellness = if (useIntervals) {
-            runCatching { intervals.wellness(s.intervalsAthleteId, s.intervalsApiKey, baselineFrom, today) }
+            runCatching { intervals.wellness(s.intervalsAthleteId, s.intervalsApiKey, activitiesFrom.minusDays(1), today) }
                 .onFailure { warnings += "Intervals.icu benessere: ${it.message}" }
                 .getOrDefault(emptyList())
         } else emptyList()
-        val wellnessByDay = wellness.associateBy { runCatching { LocalDate.parse(it.id.take(10)) }.getOrNull() }
+        val wellnessByDay = wellness.associateBy { wellnessDate(it.id) }
 
         // ── MyWhoosh ──
         val mwActs = settings.myWhooshSession()?.let { session ->
-            runCatching { myWhoosh.activitiesSince(session, activitiesFrom.atStartOfDay(zone).toEpochSecond()) }
+            runCatching { myWhoosh.activitiesSince(session, activitiesFrom.atStartOfDay(zone).toEpochSecond(), maxPages = 10) }
                 .onFailure {
                     if (it is MyWhooshSessionExpired) settings.clearMyWhoosh()
                     warnings += "MyWhoosh: ${it.message}"
@@ -125,7 +144,7 @@ class SummaryRepository(
             .onFailure { warnings += "Recupero: ${it.message}" }
             .getOrDefault(emptyList())
             .associateBy { it.date }
-        val hcWorkouts = runCatching { health.workouts(days + 2, granted) }
+        val hcWorkouts = runCatching { health.workouts(loadDays, granted) }
             .onFailure { warnings += "Allenamenti Health Connect: ${it.message}" }
             .getOrDefault(emptyList())
             // Con Intervals configurato le uscite in bici arrivano da lì (Garmin le scrive in entrambi i posti)
@@ -169,6 +188,22 @@ class SummaryRepository(
             )
         }
         val recoveryAllByDay = recoveryAll.associateBy { it.date }
+
+        // ── Carico unico bici + palestra, partendo dai valori Intervals (solo bici) del giorno prima ──
+        val seed = wellnessByDay[activitiesFrom.minusDays(1)]
+        val dailyLoadsCache = dailyLoads(allActivities, gym)
+        val loadAll = loadSeries(
+            dailyLoadsCache, activitiesFrom, today,
+            seedAtl = seed?.atl ?: 0.0, seedCtl = seed?.ctl ?: 0.0,
+        )
+        val loadByDay = loadAll.associateBy { it.date }
+
+        // ── Peso: Health Connect, altrimenti Intervals ──
+        val hcWeights = runCatching { health.weights(loadDays, granted) }.getOrDefault(emptyMap())
+        val weight = (hcWeights.keys + wellness.filter { it.weight != null }.mapNotNull { wellnessDate(it.id) })
+            .toSortedSet()
+            .filter { !it.isBefore(activitiesFrom) }
+            .mapNotNull { d -> (hcWeights[d] ?: wellnessByDay[d]?.weight)?.let { WeightPoint(d, it) } }
         val recovery = recoveryAll.filter { !it.date.isBefore(from) }
 
         val activitiesByDay = allActivities.groupBy { it.date }
@@ -193,7 +228,7 @@ class SummaryRepository(
         fun readinessFor(d: LocalDate): Readiness? {
             val rec = recoveryAllByDay[d]
             val past = recoveryAll.filter { it.date.isBefore(d) && !it.date.isBefore(d.minusDays(14)) }
-            val w = wellnessByDay[d] ?: if (d == today) wellness.lastOrNull { it.atl != null && it.ctl != null } else null
+            val l = loadByDay[d]
             return computeReadiness(
                 ReadinessInput(
                     sleepLastNightH = rec?.sleepHours,
@@ -202,8 +237,8 @@ class SummaryRepository(
                     hrvHistory = past.mapNotNull { it.hrvMs },
                     restingHrToday = rec?.restingHr?.toDouble(),
                     restingHrHistory = past.mapNotNull { it.restingHr?.toDouble() },
-                    atl = w?.atl,
-                    ctl = w?.ctl,
+                    atl = l?.atl,
+                    ctl = l?.ctl,
                     strengthYesterday = d.minusDays(1) in strengthDays,
                     strengthDayBefore = d.minusDays(2) in strengthDays,
                 )
@@ -227,8 +262,15 @@ class SummaryRepository(
             readiness = readinessFor(today),
             readinessHistory = readinessHistory,
             warnings = warnings,
+            load = loadAll.filter { !it.date.isBefore(from) },
+            weeklyStrengthLoad = loadAll.filter { !it.date.isBefore(lastWeek) }
+                .sumOf { dailyLoadsCache[it.date]?.strength ?: 0.0 }.roundToInt(),
+            weeklyTotalLoad = loadAll.filter { !it.date.isBefore(lastWeek) }.sumOf { it.load }.roundToInt(),
+            weight = weight,
         )
     }
+
+    private fun wellnessDate(id: String): LocalDate? = runCatching { LocalDate.parse(id.take(10)) }.getOrNull()
 
     // ── Conversioni verso il modello unico ──
 

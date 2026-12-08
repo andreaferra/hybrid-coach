@@ -1,5 +1,5 @@
-# Compila l'APK di debug su GitHub a ogni push su main (o a mano da Actions > Build APK > Run workflow).
-# L'APK si scarica dalla pagina Releases del repo (comodo dal telefono) o dagli Artifacts della run.
+# Compila e testa a ogni push su main (o a mano da Actions > Build APK > Run workflow).
+# Pubblica l'APK release firmato nella pagina Releases del repo (comodo da scaricare dal telefono).
 name: Build APK
 
 on:
@@ -26,15 +26,43 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Test e compilazione APK debug
+      # Facoltativo: chiave di firma dai segreti del repo (altrimenti si usa signing/hybridcoach.keystore)
+      - name: Chiave di firma dai segreti
+        env:
+          KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+        if: env.KEYSTORE_B64 != ''
+        run: |
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          echo "SIGNING_KEYSTORE_PATH=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+          echo "SIGNING_STORE_PASSWORD=${{ secrets.SIGNING_STORE_PASSWORD }}" >> "$GITHUB_ENV"
+          echo "SIGNING_KEY_ALIAS=${{ secrets.SIGNING_KEY_ALIAS }}" >> "$GITHUB_ENV"
+          echo "SIGNING_KEY_PASSWORD=${{ secrets.SIGNING_KEY_PASSWORD }}" >> "$GITHUB_ENV"
+
+      - name: Test e compilazione APK release
         run: |
           chmod +x gradlew
-          ./gradlew testDebugUnitTest assembleDebug --stacktrace
+          set -o pipefail
+          ./gradlew testDebugUnitTest assembleRelease 2>&1 | tee "$RUNNER_TEMP/build.log"
+          cp app/build/outputs/apk/release/app-release.apk "app/build/outputs/apk/release/hybrid-coach-${{ github.run_number }}.apk"
+
+      # Se fallisce, gli errori di compilazione e dei test finiscono in un commento sul commit (più facile da leggere)
+      - name: Errori in un commento sul commit
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "### Build ${{ github.run_number }} fallita"
+            echo '```'
+            grep -E "^e: |error:|FAILED|Exception|expected:|AssertionError|What went wrong" -A3 "$RUNNER_TEMP/build.log" | head -150
+            echo '```'
+          } > "$RUNNER_TEMP/comment.md"
+          gh api "repos/${{ github.repository }}/commits/${{ github.sha }}/comments" -F body=@"$RUNNER_TEMP/comment.md"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: hybrid-coach-debug
-          path: android/app/build/outputs/apk/debug/*.apk
+          name: hybrid-coach-release
+          path: android/app/build/outputs/apk/release/hybrid-coach-*.apk
           if-no-files-found: error
 
       - name: Pubblica come Release
@@ -43,4 +71,4 @@ jobs:
           tag_name: build-${{ github.run_number }}
           name: Build ${{ github.run_number }}
           prerelease: true
-          files: android/app/build/outputs/apk/debug/*.apk
+          files: android/app/build/outputs/apk/release/hybrid-coach-*.apk

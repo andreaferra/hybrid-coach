@@ -36,6 +36,10 @@ fun exportMarkdown(summary: Summary, goal: String, generatedOn: LocalDate, quest
     appendLine("- Carico bici (TSS/training load): ${summary.weeklyLoad}")
     summary.hrvAvg?.let { appendLine("- HRV media del periodo: $it ms") }
     summary.restingHrAvg?.let { appendLine("- FC a riposo media del periodo: $it bpm") }
+    summary.load.lastOrNull()?.let { l ->
+        appendLine("- Carico unico bici + palestra della settimana: ${summary.weeklyTotalLoad} (forza ${summary.weeklyStrengthLoad})")
+        appendLine("- Oggi: fatica (ATL 7 gg) ${l.atl.roundToInt()}, forma (CTL 42 gg) ${l.ctl.roundToInt()}, freschezza (TSB) ${l.tsb.roundToInt()}")
+    }
     appendLine()
 
     summary.readiness?.let { r ->
@@ -94,6 +98,24 @@ fun exportMarkdown(summary: Summary, goal: String, generatedOn: LocalDate, quest
         appendLine("| ${d.date.format(dateFmt)} | ${r?.hrvMs?.roundToInt() ?: ""} | ${r?.restingHr ?: ""} | ${r?.sleepHours?.let { fmt1(it) } ?: ""} |")
     }
     appendLine()
+
+    if (summary.load.isNotEmpty()) {
+        appendLine("## Carico giornaliero (bici + palestra)")
+        appendLine("Calcolato dall'app sommando tutte le fonti; la palestra è stimata da serie e fatica percepita.")
+        appendLine()
+        appendLine("| Data | Carico | Fatica (ATL) | Forma (CTL) | Freschezza (TSB) |")
+        appendLine("|---|---|---|---|---|")
+        summary.load.forEach { l ->
+            appendLine("| ${l.date.format(dateFmt)} | ${l.load.roundToInt()} | ${l.atl.roundToInt()} | ${l.ctl.roundToInt()} | ${l.tsb.roundToInt()} |")
+        }
+        appendLine()
+    }
+
+    if (summary.weight.isNotEmpty()) {
+        appendLine("## Peso")
+        appendLine(summary.weight.joinToString(" · ") { "${it.date.dayOfMonth}/${it.date.monthValue}: ${fmt1(it.kg)} kg" })
+        appendLine()
+    }
 
     if (summary.warnings.isNotEmpty()) {
         appendLine("## Note sui dati")

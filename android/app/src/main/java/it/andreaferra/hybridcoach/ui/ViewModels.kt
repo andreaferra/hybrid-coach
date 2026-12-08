@@ -6,7 +6,15 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import it.andreaferra.hybridcoach.AppContainer
+import android.net.Uri
+import it.andreaferra.hybridcoach.BuildConfig
 import it.andreaferra.hybridcoach.data.GymEntry
+import it.andreaferra.hybridcoach.data.TemplateItem
+import it.andreaferra.hybridcoach.data.WorkoutTemplate
+import it.andreaferra.hybridcoach.data.items
+import it.andreaferra.hybridcoach.data.templateOf
+import it.andreaferra.hybridcoach.update.ReleaseInfo
+import it.andreaferra.hybridcoach.work.WorkScheduler
 import it.andreaferra.hybridcoach.data.ManualActivity
 import it.andreaferra.hybridcoach.summary.ActivityKind
 import it.andreaferra.hybridcoach.summary.exportMarkdown
@@ -22,7 +30,8 @@ import java.time.LocalDate
 
 sealed interface SummaryState {
     data object Loading : SummaryState
-    data class Ready(val summary: Summary) : SummaryState
+    /** [updatedAtMillis]: quando sono stati scaricati i dati; [refreshing]: aggiornamento in corso. */
+    data class Ready(val summary: Summary, val updatedAtMillis: Long, val refreshing: Boolean = false) : SummaryState
     data class Error(val message: String) : SummaryState
 }
 
@@ -33,11 +42,20 @@ class TodayViewModel(private val c: AppContainer) : ViewModel() {
     private val _healthGranted = MutableStateFlow(false)
     val healthGranted: StateFlow<Boolean> = _healthGranted.asStateFlow()
 
+    private val _update = MutableStateFlow<ReleaseInfo?>(null)
+    /** Nuova versione disponibile su GitHub (solo con token impostato). */
+    val update: StateFlow<ReleaseInfo?> = _update.asStateFlow()
+
     val healthAvailable: Boolean get() = c.health.isAvailable()
-    val healthPermissions: Set<String> get() = c.health.permissions
+    fun healthPermissions(): Set<String> = c.health.permissionsToRequest()
 
     init {
-        onPermissionsChanged()
+        viewModelScope.launch {
+            // Prima l'ultimo riepilogo salvato (immediato, anche offline), poi i dati nuovi
+            c.refresher.cache.load()?.let { _state.value = SummaryState.Ready(it.summary, it.savedAtMillis, refreshing = true) }
+            onPermissionsChanged()
+            checkUpdate()
+        }
     }
 
     /** Ricontrolla i permessi e ricarica il riepilogo (es. dopo averli concessi). */
@@ -53,39 +71,24 @@ class TodayViewModel(private val c: AppContainer) : ViewModel() {
     }
 
     private suspend fun load() {
-        _state.value = SummaryState.Loading
-        _state.value = runCatching { c.summary.build() }
-            .fold({ SummaryState.Ready(it) }, { SummaryState.Error(it.message ?: "Errore sconosciuto") })
-    }
-}
-
-/** Esportazione dei dati in Markdown per un assistente AI. */
-class ExportViewModel(private val c: AppContainer) : ViewModel() {
-    sealed interface ExportState {
-        data object Idle : ExportState
-        data object Working : ExportState
-        /** [text] pronto: la UI lo condivide o lo copia, poi chiama [consumed]. */
-        data class Ready(val text: String, val share: Boolean) : ExportState
-        data class Error(val message: String) : ExportState
-    }
-
-    private val _state = MutableStateFlow<ExportState>(ExportState.Idle)
-    val state: StateFlow<ExportState> = _state.asStateFlow()
-
-    /** [days]: periodo da esportare; [share] true = condividi, false = copia negli appunti. */
-    fun export(days: Int, question: String, share: Boolean) {
-        if (_state.value is ExportState.Working) return
-        _state.value = ExportState.Working
-        viewModelScope.launch {
-            _state.value = runCatching {
-                val summary = c.summary.build(days)
-                exportMarkdown(summary, c.settings.current().goal, LocalDate.now(), question)
-            }.fold({ ExportState.Ready(it, share) }, { ExportState.Error(it.message ?: "Errore durante l'esportazione") })
+        when (val current = _state.value) {
+            is SummaryState.Ready -> _state.value = current.copy(refreshing = true)
+            else -> _state.value = SummaryState.Loading
         }
+        _state.value = runCatching { c.refresher.refresh() }.fold(
+            { SummaryState.Ready(it, System.currentTimeMillis()) },
+            { e ->
+                // Se c'era un riepilogo in cache lo si tiene, segnalando l'errore tra gli avvisi
+                (_state.value as? SummaryState.Ready)?.let { old ->
+                    old.copy(refreshing = false, summary = old.summary.copy(warnings = old.summary.warnings + "Aggiornamento non riuscito: ${e.message}"))
+                } ?: SummaryState.Error(e.message ?: "Errore sconosciuto")
+            },
+        )
     }
 
-    fun consumed() {
-        _state.value = ExportState.Idle
+    private suspend fun checkUpdate() {
+        val token = c.settings.current().githubToken.takeIf { it.isNotBlank() } ?: return
+        _update.value = runCatching { c.updates.latest(token) }.getOrNull()?.takeIf { it.buildNumber > BuildConfig.VERSION_CODE }
     }
 }
 
@@ -130,6 +133,33 @@ class GymViewModel(private val c: AppContainer) : ViewModel() {
     fun deleteManual(a: ManualActivity) {
         viewModelScope.launch { c.manualDao.delete(a) }
     }
+
+    // ── Schede di palestra ──
+
+    val templates: StateFlow<List<WorkoutTemplate>> =
+        c.templateDao.observeAll().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Salva gli esercizi di oggi come scheda riutilizzabile. */
+    fun saveTodayAsTemplate(name: String) {
+        viewModelScope.launch {
+            val today = LocalDate.now().toEpochDay()
+            val items = entries.value.filter { it.epochDay == today }.reversed()
+                .map { TemplateItem(it.exercise, it.sets, it.reps, it.weightKg) }
+            if (items.isNotEmpty() && name.isNotBlank()) c.templateDao.insert(templateOf(name, items))
+        }
+    }
+
+    /** Registra tutti gli esercizi della scheda come fatti oggi. */
+    fun applyTemplate(t: WorkoutTemplate) {
+        viewModelScope.launch {
+            val today = LocalDate.now().toEpochDay()
+            c.gymDao.insertAll(t.items().map { GymEntry(epochDay = today, exercise = it.exercise, sets = it.sets, reps = it.reps, weightKg = it.weightKg) })
+        }
+    }
+
+    fun deleteTemplate(t: WorkoutTemplate) {
+        viewModelScope.launch { c.templateDao.delete(t) }
+    }
 }
 
 fun kindLabel(kind: ActivityKind) = when (kind) {
@@ -149,6 +179,73 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
 
     fun clearApiKey() {
         viewModelScope.launch { c.settings.clearIntervalsApiKey() }
+    }
+
+    // ── Notifica del mattino ──
+
+    fun setMorningNotification(enabled: Boolean, minuteOfDay: Int) {
+        viewModelScope.launch {
+            c.settings.saveMorningNotification(enabled, minuteOfDay)
+            WorkScheduler.schedule(c.context, enabled, minuteOfDay)
+        }
+    }
+
+    // ── Aggiornamenti ──
+
+    private val _updateStatus = MutableStateFlow<String?>(null)
+    val updateStatus: StateFlow<String?> = _updateStatus.asStateFlow()
+    private val _updateUrl = MutableStateFlow<String?>(null)
+    /** Pagina della nuova release, se ce n'è una più recente. */
+    val updateUrl: StateFlow<String?> = _updateUrl.asStateFlow()
+
+    fun saveGithubToken(token: String) {
+        viewModelScope.launch {
+            c.settings.saveGithubToken(token)
+            if (token.isNotBlank()) checkUpdates()
+        }
+    }
+
+    fun checkUpdates() {
+        _updateStatus.value = "Controllo in corso…"
+        _updateUrl.value = null
+        viewModelScope.launch {
+            val token = c.settings.current().githubToken
+            if (token.isBlank()) {
+                _updateStatus.value = "Serve un token GitHub (vedi sotto) oppure apri la pagina delle release"
+                return@launch
+            }
+            _updateStatus.value = runCatching { c.updates.latest(token) }.fold(
+                { r ->
+                    when {
+                        r == null -> "Nessuna release trovata"
+                        r.buildNumber > BuildConfig.VERSION_CODE -> { _updateUrl.value = r.url; "Nuova versione: build ${r.buildNumber}" }
+                        else -> "Hai già l'ultima versione (build ${BuildConfig.VERSION_CODE})"
+                    }
+                },
+                { "Errore: ${it.message}" },
+            )
+        }
+    }
+
+    // ── Backup ──
+
+    private val _backupStatus = MutableStateFlow<String?>(null)
+    val backupStatus: StateFlow<String?> = _backupStatus.asStateFlow()
+
+    fun exportBackup(uri: Uri) {
+        _backupStatus.value = "Salvataggio…"
+        viewModelScope.launch {
+            _backupStatus.value = runCatching { c.backup.export(uri) }
+                .fold({ "Backup salvato: $it elementi" }, { "Errore: ${it.message}" })
+        }
+    }
+
+    fun restoreBackup(uri: Uri) {
+        _backupStatus.value = "Ripristino…"
+        viewModelScope.launch {
+            _backupStatus.value = runCatching { c.backup.restore(uri) }
+                .fold({ if (it == 0) "Niente da aggiungere: i dati c'erano già" else "Ripristinati $it elementi" }, { "Errore: ${it.message}" })
+        }
     }
 
     private val _myWhooshStatus = MutableStateFlow<String?>(null)

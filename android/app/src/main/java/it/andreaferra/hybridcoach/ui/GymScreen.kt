@@ -1,6 +1,8 @@
 package it.andreaferra.hybridcoach.ui
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,6 +18,8 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.outlined.AddCircleOutline
 import androidx.compose.material.icons.outlined.FitnessCenter
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.ListAlt
+import androidx.compose.material.icons.outlined.TrendingUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -46,7 +50,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import it.andreaferra.hybridcoach.data.GymEntry
+import it.andreaferra.hybridcoach.data.items
 import it.andreaferra.hybridcoach.summary.ActivityKind
+import it.andreaferra.hybridcoach.summary.exerciseNames
+import it.andreaferra.hybridcoach.summary.exerciseProgress
+import it.andreaferra.hybridcoach.summary.weeklyVolume
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -92,6 +101,7 @@ fun GymScreen(vm: GymViewModel) {
 @Composable
 private fun ManualActivitiesTab(vm: GymViewModel) {
     val list by vm.manual.collectAsStateWithLifecycle()
+    val confirm = rememberConfirm()
     var kind by rememberSaveable { mutableStateOf(ActivityKind.RIDE) }
     var title by rememberSaveable { mutableStateOf("") }
     var epochDay by rememberSaveable { mutableStateOf(LocalDate.now().toEpochDay()) }
@@ -148,6 +158,7 @@ private fun ManualActivitiesTab(vm: GymViewModel) {
                                 distanceKm = km.replace(',', '.').toDoubleOrNull(),
                                 rpe = rpe.toIntOrNull()?.coerceIn(1, 10),
                             )
+                            confirm("Attività aggiunta ✓")
                             title = ""; time = ""; duration = ""; km = ""; rpe = ""
                         }
                     },
@@ -214,6 +225,7 @@ private fun parseTime(s: String): Int? {
 @Composable
 private fun GymTab(vm: GymViewModel) {
     val entries by vm.entries.collectAsStateWithLifecycle()
+    val confirm = rememberConfirm()
     var exercise by rememberSaveable { mutableStateOf("") }
     var sets by rememberSaveable { mutableStateOf("") }
     var reps by rememberSaveable { mutableStateOf("") }
@@ -243,6 +255,7 @@ private fun GymTab(vm: GymViewModel) {
                                 weightKg = weight.replace(',', '.').toDoubleOrNull(),
                                 rpe = rpe.toIntOrNull()?.coerceIn(1, 10),
                             )
+                            confirm("Aggiunto: ${exercise.trim()} $setsN×$repsN ✓")
                             // Lascia l'esercizio compilato: spesso si registrano più blocchi dello stesso
                             sets = ""; reps = ""; weight = ""; rpe = ""
                         }
@@ -251,6 +264,9 @@ private fun GymTab(vm: GymViewModel) {
                 ) { Text("Aggiungi a oggi") }
             }
         }
+        item { TemplatesCard(vm, hasToday = entries.any { it.epochDay == LocalDate.now().toEpochDay() }) }
+        if (entries.any { (it.weightKg ?: 0.0) > 0 }) item { ProgressCard(entries) }
+
         // Storico raggruppato per giorno, un riquadro per giorno
         val byDay = entries.groupBy { it.epochDay }
         if (byDay.isNotEmpty()) item { SectionTitle("Storico") }
@@ -273,6 +289,81 @@ private fun GymTab(vm: GymViewModel) {
             }
         }
         item { Spacer(Modifier.size(16.dp)) }
+    }
+}
+
+// ── Schede salvate ──
+
+@Composable
+private fun TemplatesCard(vm: GymViewModel, hasToday: Boolean) {
+    val templates by vm.templates.collectAsStateWithLifecycle()
+    var name by rememberSaveable { mutableStateOf("") }
+    val confirm = rememberConfirm()
+    HcCard(title = "Schede", icon = Icons.Outlined.ListAlt) {
+        if (templates.isEmpty()) {
+            Text("Registra gli esercizi di oggi e salvali come scheda: la prossima volta li aggiungi con un tocco.",
+                style = MaterialTheme.typography.bodySmall, color = HcColors.Muted)
+        }
+        templates.forEach { t ->
+            val items = t.items()
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(t.name, fontWeight = FontWeight.SemiBold)
+                    Text(items.joinToString(", ") { "${it.exercise} ${it.sets}×${it.reps}" + (it.weightKg?.let { w -> " @${w}" } ?: "") },
+                        style = MaterialTheme.typography.bodySmall, color = HcColors.Muted, maxLines = 2)
+                }
+                TextButton(onClick = { vm.applyTemplate(t); confirm("Scheda \"${t.name}\" aggiunta a oggi ✓") }) { Text("Usa oggi") }
+                IconButton(onClick = { vm.deleteTemplate(t) }, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Filled.Delete, contentDescription = "Elimina scheda", tint = HcColors.Muted)
+                }
+            }
+        }
+        if (hasToday) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(name, { name = it }, label = { Text("Nome scheda (es. Gambe)") }, singleLine = true, modifier = Modifier.weight(1f))
+                Button(enabled = name.isNotBlank(), onClick = { vm.saveTodayAsTemplate(name); confirm("Scheda \"${name.trim()}\" salvata ✓"); name = "" }) { Text("Salva oggi") }
+            }
+        }
+    }
+}
+
+// ── Progressi ──
+
+@Composable
+private fun ProgressCard(entries: List<GymEntry>) {
+    val names = exerciseNames(entries.filter { (it.weightKg ?: 0.0) > 0 })
+    var chosen by rememberSaveable { mutableStateOf("") }
+    // Se l'esercizio scelto non c'è più (es. eliminato), si mostra il più recente
+    val selected = if (chosen in names) chosen else names.firstOrNull() ?: ""
+    val progress = exerciseProgress(entries, selected)
+
+    HcCard(title = "Progressi", icon = Icons.Outlined.TrendingUp) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            names.forEach { n -> HcChip(n, n == selected) { chosen = n } }
+        }
+        progress.lastOrNull()?.let { last ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatTile("%.1f".format(Locale.ITALIAN, progress.maxOf { it.best1RmKg }), "1RM stimato kg", Modifier.weight(1f), valueColor = HcColors.Accent)
+                StatTile("%.1f".format(Locale.ITALIAN, progress.maxOf { it.maxWeightKg }), "carico max kg", Modifier.weight(1f))
+                StatTile("${progress.size}", "sedute", Modifier.weight(1f))
+            }
+            if (progress.size >= 2) {
+                LineChart(
+                    listOf(
+                        ChartSeries("1RM stimato", HcColors.Accent, progress.map { it.date to it.best1RmKg }),
+                        ChartSeries("Carico max", HcColors.Accent2, progress.map { it.date to it.maxWeightKg }),
+                    ),
+                    decimals = 0,
+                )
+            } else {
+                Text("Ultima seduta ${last.date.format(dateFmt)}: servono almeno 2 sedute per il grafico.",
+                    style = MaterialTheme.typography.bodySmall, color = HcColors.Muted)
+            }
+        }
+        Text("Volume settimanale (serie × ripetizioni × kg, tutti gli esercizi)", style = MaterialTheme.typography.labelMedium, color = HcColors.Muted)
+        val weekLabel = DateTimeFormatter.ofPattern("d/M")
+        BarChart(weeklyVolume(entries, LocalDate.now()).map { (start, v) -> start.format(weekLabel) to v }, HcColors.Accent2)
+        Text("1RM stimato con la formula di Epley: peso × (1 + ripetizioni/30).", style = MaterialTheme.typography.labelSmall, color = HcColors.Muted)
     }
 }
 

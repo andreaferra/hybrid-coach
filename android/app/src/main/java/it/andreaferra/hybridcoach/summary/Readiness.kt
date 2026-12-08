@@ -1,5 +1,11 @@
+@file:UseSerializers(LocalDateSerializer::class, LocalDateTimeSerializer::class)
+
 package it.andreaferra.hybridcoach.summary
 
+import it.andreaferra.hybridcoach.util.LocalDateSerializer
+import it.andreaferra.hybridcoach.util.LocalDateTimeSerializer
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.UseSerializers
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
@@ -31,8 +37,10 @@ data class ReadinessInput(
     val strengthDayBefore: Boolean = false,
 )
 
+@Serializable
 data class ReadinessComponent(val name: String, val score: Int, val weight: Double, val detail: String)
 
+@Serializable
 data class Readiness(val score: Int, val level: String, val components: List<ReadinessComponent>)
 
 /** Fascia di prontezza (macro stato), con un consiglio sul tipo di giornata. Soglie uguali a quelle di Garmin. */
