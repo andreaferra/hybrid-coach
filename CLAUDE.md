@@ -8,7 +8,8 @@ Istruzioni per Claude Code su questo repository. Rispondi e commenta il codice i
 
 - **Attività** da Intervals.icu (API key), MyWhoosh (login, API non ufficiali), Health Connect (qualsiasi app, es. Garmin) e inserite a mano, senza doppioni
 - **Palestra** registrata a mano nell'app (database locale Room)
-- **Recupero** da Health Connect e dal benessere Intervals (HRV, FC a riposo, sonno, fatica/forma)
+- **Recupero** da Health Connect e dal benessere Intervals (HRV, FC a riposo, sonno, peso)
+- **Carico unico** bici + palestra (fatica/forma calcolate nell'app), **prontezza** giornaliera, widget, notifica del mattino, export per AI, backup
 
 Nessun backend: tutti i dati restano sul telefono. Un coach AI (Claude via Supabase Edge Function) esisteva nel primo commit (`badbd63`) ed è stato **tolto di proposito** in `66840d7`: non reintrodurlo se non richiesto esplicitamente.
 
@@ -22,6 +23,7 @@ L'autore è uno sviluppatore Java/backend, **nuovo allo sviluppo Android**. Spie
 - AGP 8.9.1, Gradle 8.14.3 (wrapper), JDK 17+, compileSdk 36 (richiesto da Health Connect 1.1.0), targetSdk 35, minSdk 28
 - Room 2.6.1 (con KSP), DataStore Preferences, Health Connect `connect-client` 1.1.0
 - OkHttp 4 + kotlinx.serialization per la rete
+- WorkManager 2.9 (lavori in background), Glance 1.1 (widget)
 - **Niente Hilt**: dipendenze create a mano in `AppContainer` (`HybridCoachApp.kt`)
 - Versioni scritte direttamente nei `build.gradle.kts` (nessun version catalog)
 
@@ -31,25 +33,35 @@ Tutto il codice è in `android/app/src/main/java/it/andreaferra/hybridcoach/`:
 
 | File | Ruolo |
 |---|---|
-| `HybridCoachApp.kt` | `Application` + `AppContainer` (DI manuale: OkHttp, settings, DAO, repository) |
-| `data/GymDatabase.kt` | Room v2: `GymEntry` (esercizio di palestra) e `ManualActivity` (attività inserita a mano, ora facoltativa); migrazione 1→2 |
+| `HybridCoachApp.kt` | `Application` + `AppContainer` (DI manuale); all'avvio crea il canale notifiche e pianifica i lavori in background |
+| `data/GymDatabase.kt` | Room **v3**: `GymEntry`, `ManualActivity`, `WorkoutTemplate` (scheda, esercizi in JSON); migrazioni 1→2 e 2→3 |
 | `data/SettingsStore.kt` | DataStore: ID atleta Intervals, obiettivo, email MyWhoosh; API key Intervals e token MyWhoosh **cifrati** con `SecretBox` (migra la vecchia API key in chiaro) |
 | `data/SecretBox.kt` | Cifratura AES-GCM con chiave nell'Android Keystore (EncryptedSharedPreferences è deprecato) |
 | `mywhoosh/MyWhooshClient.kt`, `MyWhooshParser.kt` | Login e elenco attività MyWhoosh, portati da `andreaferra/mywhoosh2garmin`; parser tollerante testato |
 | `summary/Activities.kt` | Modello unico `ActivityItem` (fonte, tipo, ora, metriche) e `mergeActivities` per unire tutte le fonti senza doppioni |
 | `health/HealthRepository.kt` | Permessi e letture Health Connect, con paginazione; legge ogni tipo solo se il suo permesso è concesso; `diagnostics()` per la verifica fonti; aggrega per giorno (HRV media, FC riposo minima, sonno attribuito al giorno del risveglio) |
 | `intervals/IntervalsClient.kt` | `GET .../activities` e `GET .../wellness` (HRV Garmin, sonno, FC riposo, fatica `atl` e forma `ctl`), Basic auth con utente `API_KEY` |
+| `summary/Load.kt` | Carico unico: `activityLoad`, `gymLoad` (serie × 3 min × RPE), `dailyLoads`, `loadSeries` (ATL 7 gg, CTL 42 gg, TSB); testato in `LoadTest` |
+| `summary/GymProgress.kt` | 1RM stimato (Epley), progressi per esercizio, volume settimanale; testato in `GymProgressTest` |
+| `summary/SummaryCache.kt` | Ultimo `Summary` in JSON su file (scrittura atomica): mostrato subito all'apertura e letto dal widget |
+| `refresh/RefreshService.kt` | Unico punto che scarica il riepilogo, aggiorna cache e widget (usato da app e worker) |
+| `backup/Backup.kt`, `BackupRepository.kt` | Backup JSON (palestra, manuali, schede, impostazioni non segrete) su file scelto con SAF; il ripristino aggiunge solo ciò che manca; testato in `BackupTest` |
+| `widget/ReadinessWidget.kt` | Widget Glance con la prontezza, legge solo la cache |
+| `work/Work.kt` | `RefreshWorker`, `WorkScheduler` (refresh ogni 3 h; "morning" ogni 24 h all'ora scelta con notifica), canale notifiche |
+| `update/UpdateChecker.kt` | Controllo nuove release su GitHub (repo privato: token facoltativo cifrato); prende il numero di build più alto |
+| `util/TimeSerializers.kt` | Serializer kotlinx per `LocalDate`/`LocalDateTime` (cache e backup) |
 | `summary/Readiness.kt` | Punteggio di prontezza 0-100 e fasce `READINESS_BANDS` con consiglio (funzioni pure, testate in `ReadinessTest`) |
 | `summary/SummaryRepository.kt` | Unisce le tre fonti in `Summary`/`DaySummary`; raccoglie gli errori come `warnings` invece di fallire |
 | `summary/ExportFormatter.kt` | `exportMarkdown`: dati in Markdown (obiettivo, prontezza, attività, palestra, recupero, domanda finale) per un assistente AI; testato in `ExportFormatterTest` |
 | `ui/ViewModels.kt` | `TodayViewModel`, `GymViewModel`, `SettingsViewModel`, `ExportViewModel` + factory `appViewModelFactory` |
 | `ui/ExportViews.kt` | Riquadro "Esporta per AI" (7/14/28 giorni, domanda facoltativa, condividi o copia) e `HandleExportResult` (menù di condivisione Android / appunti) |
-| `ui/Theme.kt` | Tema scuro (sempre), colori `HcColors`, componenti `HcCard`, `StatTile`, `SectionTitle` |
+| `ui/Theme.kt` | Tema scuro (sempre), colori `HcColors` (Warning arancione per gli avvisi, Error rosso solo per errori veri), `HcCard`, `StatTile`, `SectionTitle`, `rememberConfirm()` (Toast di conferma) |
+| `ui/Charts.kt` | `LineChart` (più serie) e `BarChart` generici su Canvas |
 | `ui/MainActivity.kt` | Scaffold con bottom bar e Navigation Compose (Oggi, Registra, Impostazioni). Niente menù laterale: con 3 sezioni la barra in basso è più comoda |
 | `ui/ReadinessViews.kt` | Card prontezza: spiegazione (icona ⓘ), grafico 14 giorni con fasce colorate (Canvas, tocco per il valore), legenda macro stati |
 | `ui/TodayScreen.kt` | Riepilogo settimanale, recupero di oggi rispetto alla media, schede dei 14 giorni |
-| `ui/GymScreen.kt` | Scheda "Registra": sottoschede Attività (inserimento manuale) e Palestra |
-| `ui/SettingsScreen.kt` | Riquadri Intervals, MyWhoosh (login), Obiettivo, Verifica fonti |
+| `ui/GymScreen.kt` | Scheda "Registra": sottoschede Attività (inserimento manuale) e Palestra (esercizi, schede, progressi, storico) |
+| `ui/SettingsScreen.kt` | Riquadri Intervals, MyWhoosh, Obiettivo, Esporta per AI, Notifica del mattino, Backup, Verifica fonti, Aggiornamenti |
 | `ui/PrivacyActivity.kt` | Spiegazione dell'uso dei dati, richiesta da Health Connect (intent `ACTION_SHOW_PERMISSIONS_RATIONALE` e alias per Android 14+ nel manifest) |
 
 ## Regole del dominio da rispettare
@@ -61,12 +73,16 @@ Tutto il codice è in `android/app/src/main/java/it/andreaferra/hybridcoach/`:
   - se Intervals è configurato, da Health Connect si escludono comunque le attività di ciclismo (`EXERCISE_TYPE_BIKING`, `BIKING_STATIONARY`).
 - **Tipi Intervals:** solo `RIDE_TYPES` contano come bici (carico bici); le altre attività (es. `WeightTraining`) vanno tra le "altre" e i pesi contano nelle sedute di forza della settimana.
 - **Recupero:** HRV preferibilmente dal benessere Intervals (Garmin non lo manda a Health Connect); FC a riposo e sonno da Health Connect, con Intervals come riserva.
-- **Prontezza** (`summary/Readiness.kt`): media pesata di componenti 0-100 (sonno stanotte 20%, sonno 3 notti 10%, HRV vs media 25%, FC riposo vs media 15%, carico ATL/CTL 20%, forza ieri/l'altro ieri 10%); i componenti senza dati si escludono e il peso si ridistribuisce; servono almeno 2 componenti. Fasce come Garmin (95/75/50/25). Lo storico dei 14 giorni usa per ogni giorno le medie dei 14 giorni precedenti (per questo si leggono 28 giorni di recupero). Non è il Training Readiness di Garmin, che non è leggibile.
+- **Carico unico** (`summary/Load.kt`): 8 settimane di attività da tutte le fonti + palestra; carico misurato se c'è, altrimenti stimato (bici 55/h, forza RPE 6, altro RPE 5, palestra app = serie × 3 min alla RPE media o 7); forza Garmin e palestra app nello stesso giorno: si tiene il valore più alto, non la somma. Si parte dai valori Intervals (solo bici) del giorno prima della finestra.
+- **Prontezza** (`summary/Readiness.kt`): media pesata di componenti 0-100 (sonno stanotte 20%, sonno 3 notti 10%, HRV vs media 25%, FC riposo vs media 15%, carico ATL/CTL **del carico unico** 20%, forza ieri/l'altro ieri 10%); i componenti senza dati si escludono e il peso si ridistribuisce; servono almeno 2 componenti. Fasce come Garmin (95/75/50/25). Lo storico dei 14 giorni usa per ogni giorno le medie dei 14 giorni precedenti (per questo si leggono 28 giorni di recupero). Non è il Training Readiness di Garmin, che non è leggibile.
 - **Fonti indipendenti:** se una fonte fallisce (permessi mancanti, Intervals giù), il riepilogo deve comunque mostrare le altre e un avviso.
 - **Health Connect:** ogni nuovo tipo di record richiede di aggiornare *insieme* il set `permissions` in `HealthRepository` e i `<uses-permission android:name="android.permission.health.READ_...">` nel manifest. Garmin non scrive tutto (per esempio Body Battery non è un tipo di Health Connect).
 - **Niente Strava:** scelta voluta per via dei termini della sua API.
 - **Segreti:** API key Intervals e token MyWhoosh solo cifrati con `SecretBox` nel DataStore; la password MyWhoosh non si salva; la UI non mostra mai la chiave salvata. Niente segreti in codice, log o file versionati.
 - **MyWhoosh:** API non ufficiali, possono cambiare. Su 401 la sessione si cancella e l'utente rifà l'accesso.
+- **Feedback all'utente:** ogni azione di salvataggio mostra una conferma (`rememberConfirm`); gli avvisi del riepilogo sono arancioni (l'app funziona comunque), il rosso è solo per operazioni fallite.
+- **Background:** Health Connect in background richiede `READ_HEALTH_DATA_IN_BACKGROUND` (chiesto solo se la funzione è disponibile); senza, i worker usano solo Intervals/MyWhoosh. Il widget non va mai in rete.
+- **Backup:** mai API key, token o password nel file; il ripristino non sovrascrive impostazioni già presenti.
 - **Export per AI:** mai includere credenziali o token; solo dati di allenamento e obiettivo. Condivisione tramite `Intent.ACTION_SEND` (testo), così l'utente sceglie l'app.
 - **Attività manuali:** carico stimato da durata e RPE (`estimatedLoad`, ~TSS), mostrato con "≈" e non usato per scegliere tra doppioni.
 
@@ -75,7 +91,8 @@ Tutto il codice è in `android/app/src/main/java/it/andreaferra/hybridcoach/`:
 Dalla cartella `android/`:
 
 ```bash
-./gradlew assembleDebug        # build APK debug
+./gradlew assembleDebug        # build APK debug (id it.andreaferra.hybridcoach.debug, convive con la release)
+./gradlew assembleRelease      # build release minificata e firmata
 ./gradlew installDebug         # installa sul dispositivo collegato
 ./gradlew testDebugUnitTest    # test JUnit
 ./gradlew lint                 # lint Android
@@ -85,7 +102,10 @@ Serve `android/local.properties` con `sdk.dir=...` (lo crea Android Studio; è i
 
 ## Stato e attenzioni
 
-- Il codice è stato scritto **senza poter compilare** (ambiente senza Android SDK): il primo build potrebbe avere errori. Se li correggi, mantieni lo stile esistente.
+- La GitHub Action compila **release minificata (R8)** firmata con `android/signing/hybridcoach.keystore` (chiave condivisa stabile, vedi `android/signing/README.md`: non cambiarla, altrimenti gli aggiornamenti richiedono di disinstallare). `versionCode` = numero di run della Action.
+- Se la build in CI fallisce, gli errori finiscono in un **commento sul commit** (utile quando non si possono leggere i log di Actions).
+- Nessun test su dispositivo nell'ambiente di sviluppo: UI e integrazioni (Health Connect, MyWhoosh, widget, notifiche) vanno verificate sul telefono.
 - Test JUnit in `android/app/src/test/` (`./gradlew testDebugUnitTest`, eseguiti anche dalla GitHub Action). Logica non banale va estratta in funzioni pure e testata.
-- `room` usa `exportSchema = false` e versione 1: se cambi `GymEntry` serve una migrazione (o `fallbackToDestructiveMigration()` solo finché l'app è personale, avvisando l'utente).
+- Room usa `exportSchema = false`, versione 3: ogni modifica alle entity richiede una nuova `Migration` (mai `fallbackToDestructiveMigration()`: si perderebbero i dati della palestra).
+- `Summary` e le classi che contiene sono `@Serializable` (cache): aggiungendo campi metti un valore di default, così la cache vecchia si legge ancora.
 - Commit in italiano, messaggi brevi che spiegano il perché.

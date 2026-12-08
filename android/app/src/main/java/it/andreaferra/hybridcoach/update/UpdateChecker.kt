@@ -10,7 +10,7 @@ import okhttp3.Request
 import java.io.IOException
 
 const val RELEASES_PAGE = "https://github.com/andreaferra/hybrid-coach/releases"
-private const val RELEASES_API = "https://api.github.com/repos/andreaferra/hybrid-coach/releases?per_page=1"
+private const val RELEASES_API = "https://api.github.com/repos/andreaferra/hybrid-coach/releases?per_page=30"
 
 data class ReleaseInfo(val buildNumber: Int, val url: String)
 
@@ -36,9 +36,12 @@ class UpdateChecker(private val http: OkHttpClient) {
         http.newCall(request).execute().use { resp ->
             if (resp.code == 401 || resp.code == 404) throw IOException("Token GitHub non valido o senza accesso al repo")
             if (!resp.isSuccessful) throw IOException("GitHub ha risposto ${resp.code}")
-            json.decodeFromString<List<GhRelease>>(resp.body?.string().orEmpty())
-                .firstOrNull()
-                ?.let { r -> buildNumberFromTag(r.tag)?.let { ReleaseInfo(it, r.url) } }
+            // GitHub non le ordina per numero di build: si prende quella con il numero più alto
+            latestOf(json.decodeFromString<List<GhRelease>>(resp.body?.string().orEmpty()).map { it.tag to it.url })
         }
     }
 }
+
+/** Tra coppie (tag, url) sceglie la release con il numero di build più alto. */
+fun latestOf(releases: List<Pair<String, String>>): ReleaseInfo? =
+    releases.mapNotNull { (tag, url) -> buildNumberFromTag(tag)?.let { ReleaseInfo(it, url) } }.maxByOrNull { it.buildNumber }

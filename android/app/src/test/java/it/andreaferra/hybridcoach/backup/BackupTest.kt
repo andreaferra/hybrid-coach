@@ -47,4 +47,11 @@ class UpdateTagTest {
         org.junit.Assert.assertEquals(12, it.andreaferra.hybridcoach.update.buildNumberFromTag("build-12"))
         org.junit.Assert.assertEquals(null, it.andreaferra.hybridcoach.update.buildNumberFromTag("v1.0"))
     }
+
+    @org.junit.Test
+    fun `sceglie la build con il numero piu alto, non la prima`() {
+        val r = it.andreaferra.hybridcoach.update.latestOf(listOf("build-9" to "u9", "build-14" to "u14", "build-12" to "u12", "altro" to "x"))
+        org.junit.Assert.assertEquals(14, r?.buildNumber)
+        org.junit.Assert.assertEquals("u14", r?.url)
+    }
 }
