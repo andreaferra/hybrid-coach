@@ -12,21 +12,20 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
+import it.andreaferra.hybridcoach.summary.Summary
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
-sealed interface CoachState {
-    data object Idle : CoachState
-    data object Loading : CoachState
-    data class Ready(val advice: String, val generatedToday: Boolean, val warnings: List<String>) : CoachState
-    data class Error(val message: String) : CoachState
+sealed interface SummaryState {
+    data object Loading : SummaryState
+    data class Ready(val summary: Summary) : SummaryState
+    data class Error(val message: String) : SummaryState
 }
 
 class TodayViewModel(private val c: AppContainer) : ViewModel() {
-    private val _state = MutableStateFlow<CoachState>(CoachState.Idle)
-    val state: StateFlow<CoachState> = _state.asStateFlow()
+    private val _state = MutableStateFlow<SummaryState>(SummaryState.Loading)
+    val state: StateFlow<SummaryState> = _state.asStateFlow()
 
     private val _healthGranted = MutableStateFlow(false)
     val healthGranted: StateFlow<Boolean> = _healthGranted.asStateFlow()
@@ -35,39 +34,25 @@ class TodayViewModel(private val c: AppContainer) : ViewModel() {
     val healthPermissions: Set<String> get() = c.health.permissions
 
     init {
-        viewModelScope.launch {
-            refreshPermissions()
-            // Un consiglio al giorno: si rigenera solo se è vecchio o su richiesta
-            val cached = c.settings.cachedAdvice.first()
-            if (cached != null && cached.epochDay == LocalDate.now().toEpochDay()) {
-                _state.value = CoachState.Ready(cached.text, generatedToday = true, warnings = emptyList())
-            } else {
-                cached?.let { _state.value = CoachState.Ready(it.text, generatedToday = false, warnings = emptyList()) }
-                if (c.coach.isConfigured()) generate()
-            }
-        }
+        onPermissionsChanged()
     }
 
-    fun refreshPermissions() {
+    /** Ricontrolla i permessi e ricarica il riepilogo (es. dopo averli concessi). */
+    fun onPermissionsChanged() {
         viewModelScope.launch {
             _healthGranted.value = runCatching { c.health.hasAllPermissions() }.getOrDefault(false)
+            load()
         }
     }
 
-    fun generate() {
-        if (_state.value is CoachState.Loading) return
-        _state.value = CoachState.Loading
-        viewModelScope.launch {
-            runCatching {
-                val (context, warnings) = c.contextBuilder.build()
-                c.coach.advice(context) to warnings
-            }.onSuccess { (advice, warnings) ->
-                c.settings.saveAdvice(advice, LocalDate.now().toEpochDay())
-                _state.value = CoachState.Ready(advice, generatedToday = true, warnings = warnings)
-            }.onFailure {
-                _state.value = CoachState.Error(it.message ?: "Errore sconosciuto")
-            }
-        }
+    fun refresh() {
+        viewModelScope.launch { load() }
+    }
+
+    private suspend fun load() {
+        _state.value = SummaryState.Loading
+        _state.value = runCatching { c.summary.build() }
+            .fold({ SummaryState.Ready(it) }, { SummaryState.Error(it.message ?: "Errore sconosciuto") })
     }
 }
 
@@ -89,8 +74,6 @@ class GymViewModel(private val c: AppContainer) : ViewModel() {
 class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     val settings: StateFlow<UserSettings> =
         c.settings.settings.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UserSettings())
-
-    val supabaseConfigured: Boolean get() = c.coach.isConfigured()
 
     fun save(s: UserSettings) {
         viewModelScope.launch { c.settings.saveSettings(s) }

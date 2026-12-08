@@ -23,8 +23,8 @@ class PrivacyActivity : ComponentActivity() {
                     Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text("Come usiamo i tuoi dati", style = MaterialTheme.typography.headlineSmall)
                         Text("Hybrid Coach legge da Health Connect HRV, frequenza cardiaca a riposo, sonno e allenamenti degli ultimi 14 giorni.")
-                        Text("Quando chiedi un consiglio, un riassunto di questi dati (numeri per giorno, non le misure grezze) viene inviato al nostro server e da lì a Claude di Anthropic per generare il consiglio. I dati non vengono venduti né usati per pubblicità.")
-                        Text("Gli allenamenti di palestra restano sul telefono e vengono inclusi solo nel riassunto inviato al coach.")
+                        Text("I dati vengono letti solo per mostrarti il riepilogo e restano sul telefono: l'app non li invia a nessun server.")
+                        Text("Gli allenamenti di palestra sono salvati solo sul telefono.")
                         Text("Puoi revocare l'accesso in qualsiasi momento dalle impostazioni di Health Connect.")
                     }
                 }

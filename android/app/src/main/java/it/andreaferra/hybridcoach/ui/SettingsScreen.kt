@@ -59,11 +59,5 @@ fun SettingsScreen(vm: SettingsViewModel) {
         OutlinedTextField(goal, { goal = it }, label = { Text("Es. granfondo a maggio, più forza nelle gambe") }, modifier = Modifier.fillMaxWidth())
 
         Button(onClick = { vm.save(UserSettings(athleteId, apiKey, goal)) }) { Text("Salva") }
-
-        Text(
-            if (vm.supabaseConfigured) "Coach: Supabase configurato ✓"
-            else "Coach: Supabase non configurato (aggiungi supabase.url e supabase.anonKey in local.properties)",
-            style = MaterialTheme.typography.bodySmall,
-        )
     }
 }
