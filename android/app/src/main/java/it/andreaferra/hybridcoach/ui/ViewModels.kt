@@ -92,6 +92,36 @@ class TodayViewModel(private val c: AppContainer) : ViewModel() {
     }
 }
 
+/** Esportazione dei dati in Markdown per un assistente AI. */
+class ExportViewModel(private val c: AppContainer) : ViewModel() {
+    sealed interface ExportState {
+        data object Idle : ExportState
+        data object Working : ExportState
+        /** [text] pronto: la UI lo condivide o lo copia, poi chiama [consumed]. */
+        data class Ready(val text: String, val share: Boolean) : ExportState
+        data class Error(val message: String) : ExportState
+    }
+
+    private val _state = MutableStateFlow<ExportState>(ExportState.Idle)
+    val state: StateFlow<ExportState> = _state.asStateFlow()
+
+    /** [days]: periodo da esportare; [share] true = condividi, false = copia negli appunti. */
+    fun export(days: Int, question: String, share: Boolean) {
+        if (_state.value is ExportState.Working) return
+        _state.value = ExportState.Working
+        viewModelScope.launch {
+            _state.value = runCatching {
+                val summary = c.summary.build(days)
+                exportMarkdown(summary, c.settings.current().goal, LocalDate.now(), question)
+            }.fold({ ExportState.Ready(it, share) }, { ExportState.Error(it.message ?: "Errore durante l'esportazione") })
+        }
+    }
+
+    fun consumed() {
+        _state.value = ExportState.Idle
+    }
+}
+
 class GymViewModel(private val c: AppContainer) : ViewModel() {
     val entries: StateFlow<List<GymEntry>> =
         c.gymDao.observeAll().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())

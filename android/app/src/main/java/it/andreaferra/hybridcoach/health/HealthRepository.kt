@@ -15,7 +15,6 @@ import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.RestingHeartRateRecord
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.WeightRecord
-import androidx.health.connect.client.feature.ExperimentalFeatureAvailabilityApi
 import androidx.health.connect.client.HealthConnectFeatures
 import androidx.health.connect.client.request.ReadRecordsRequest
 import androidx.health.connect.client.time.TimeRangeFilter
@@ -66,7 +65,6 @@ class HealthRepository(private val context: Context) {
      * Lettura in background (notifica del mattino, widget): permesso separato, disponibile solo
      * sulle versioni recenti di Health Connect. Se manca, il lavoro in background usa solo Intervals.
      */
-    @OptIn(ExperimentalFeatureAvailabilityApi::class)
     fun backgroundReadAvailable(): Boolean = isAvailable() && runCatching {
         client.features.getFeatureStatus(HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_IN_BACKGROUND) ==
             HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
