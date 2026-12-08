@@ -1,0 +1,35 @@
+# Compila l'APK di debug su GitHub a ogni push su main (o a mano da Actions > Build APK > Run workflow).
+# L'APK si scarica dalla pagina della run, sezione "Artifacts".
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Compila APK debug
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --stacktrace
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hybrid-coach-debug
+          path: android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
