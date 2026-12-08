@@ -26,6 +26,8 @@ data class Summary(
     val weeklyLoad: Int,
     val weeklyGymSessions: Int,
     val weeklyRides: Int,
+    /** Prontezza di oggi; null se mancano dati. */
+    val readiness: Readiness?,
     val weeklyOther: Int,
     val warnings: List<String>,
 )
@@ -72,6 +74,14 @@ class SummaryRepository(
         val rides = intervalsActs.filter { it.type in RIDE_TYPES }
         val intervalsOther = intervalsActs.filter { it.type !in RIDE_TYPES }
 
+        // Benessere Intervals: HRV notturno Garmin (che non arriva in Health Connect), fatica e forma
+        val wellness = if (useIntervals) {
+            runCatching { intervals.wellness(s.intervalsAthleteId, s.intervalsApiKey, from, today) }
+                .onFailure { warnings += "Intervals.icu benessere: ${it.message}" }
+                .getOrDefault(emptyList())
+        } else emptyList()
+        val wellnessByDay = wellness.associateBy { runCatching { LocalDate.parse(it.id.take(10)) }.getOrNull() }
+
         // Ogni tipo di dato si legge se il suo permesso è concesso, indipendentemente dagli altri
         val granted = runCatching { health.grantedPermissions() }.getOrDefault(emptySet())
         if (granted.isEmpty()) {
@@ -79,9 +89,22 @@ class SummaryRepository(
         } else if (!granted.containsAll(health.permissions)) {
             warnings += "Health Connect: alcuni permessi mancanti"
         }
-        val recovery = runCatching { health.recovery(days, granted) }
+        val hcRecovery = runCatching { health.recovery(days, granted) }
             .onFailure { warnings += "Recupero: ${it.message}" }
             .getOrDefault(emptyList())
+            .associateBy { it.date }
+        // Unisce le due fonti: HRV preferibilmente da Intervals (Garmin), FC a riposo e sonno da Health Connect
+        val recovery = (0 until days).map { offset ->
+            val d = today.minusDays((days - 1 - offset).toLong())
+            val hc = hcRecovery[d]
+            val w = wellnessByDay[d]
+            DailyRecovery(
+                date = d,
+                hrvMs = w?.hrv ?: hc?.hrvMs,
+                restingHr = hc?.restingHr ?: w?.restingHR?.toLong(),
+                sleepHours = hc?.sleepHours ?: w?.sleepSecs?.let { it / 3600.0 },
+            )
+        }
         val allHealthWorkouts = runCatching { health.workouts(days, granted) }
             .onFailure { warnings += "Allenamenti Health Connect: ${it.message}" }
             .getOrDefault(emptyList())
@@ -121,8 +144,31 @@ class SummaryRepository(
             )
         }
 
+        val strengthDays = gymByDay.keys +
+            intervalsOther.filter { it.type in STRENGTH_TYPES }.mapNotNull { it.startLocal()?.toLocalDate() } +
+            healthWorkouts.filter { it.type in strengthTypes }.map { it.date }
+
+        val past = recovery.filter { it.date.isBefore(today) }
+        val todayRec = recovery.lastOrNull { it.date == today }
+        val todayWellness = wellnessByDay[today] ?: wellness.lastOrNull { it.atl != null && it.ctl != null }
+        val readiness = computeReadiness(
+            ReadinessInput(
+                sleepLastNightH = todayRec?.sleepHours,
+                sleepLast3H = recovery.filter { !it.date.isBefore(today.minusDays(2)) }.mapNotNull { it.sleepHours },
+                hrvToday = todayRec?.hrvMs,
+                hrvHistory = past.mapNotNull { it.hrvMs },
+                restingHrToday = todayRec?.restingHr?.toDouble(),
+                restingHrHistory = past.mapNotNull { it.restingHr?.toDouble() },
+                atl = todayWellness?.atl,
+                ctl = todayWellness?.ctl,
+                strengthYesterday = today.minusDays(1) in strengthDays,
+                strengthDayBefore = today.minusDays(2) in strengthDays,
+            )
+        )
+
         val lastWeek = today.minusDays(6)
         return Summary(
+            readiness = readiness,
             days = daySummaries,
             hrvAvg = recovery.mapNotNull { it.hrvMs }.takeIf { it.isNotEmpty() }?.average()?.roundToInt(),
             restingHrAvg = recovery.mapNotNull { it.restingHr }.takeIf { it.isNotEmpty() }?.average()?.roundToInt(),
@@ -133,11 +179,7 @@ class SummaryRepository(
             weeklyLoad = rides.filter { a -> a.startLocal()?.toLocalDate()?.let { !it.isBefore(lastWeek) } == true }
                 .sumOf { it.trainingLoad ?: 0 },
             // Giorni con forza: registrata nell'app, oppure arrivata da Garmin (Intervals o Health Connect)
-            weeklyGymSessions = (
-                gymByDay.keys +
-                    intervalsOther.filter { it.type in STRENGTH_TYPES }.mapNotNull { it.startLocal()?.toLocalDate() } +
-                    healthWorkouts.filter { it.type in strengthTypes }.map { it.date }
-                ).toSet().count { !it.isBefore(lastWeek) },
+            weeklyGymSessions = strengthDays.toSet().count { !it.isBefore(lastWeek) },
             warnings = warnings,
         )
     }

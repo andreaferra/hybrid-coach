@@ -16,17 +16,20 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.health.connect.client.PermissionController
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import it.andreaferra.hybridcoach.summary.DaySummary
+import it.andreaferra.hybridcoach.summary.Readiness
 import it.andreaferra.hybridcoach.summary.Summary
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -73,12 +76,60 @@ fun TodayScreen(vm: TodayViewModel) {
             }
             is SummaryState.Error -> item { InfoCard(s.message) }
             is SummaryState.Ready -> {
+                s.summary.readiness?.let { r -> item { ReadinessCard(r) } }
                 item { WeekCard(s.summary) }
                 s.summary.warnings.forEach { w ->
                     item { Text("⚠ $w", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
                 }
                 items(s.summary.days, key = { it.date.toEpochDay() }) { DayCard(it, s.summary) }
             }
+        }
+    }
+}
+
+/** Colori delle fasce, come nella scala Garmin (viola, blu, verde, arancione, rosso). */
+private fun readinessColor(score: Int): Color = when {
+    score >= 95 -> Color(0xFF8E44AD)
+    score >= 75 -> Color(0xFF2E86DE)
+    score >= 50 -> Color(0xFF27AE60)
+    score >= 25 -> Color(0xFFE67E22)
+    else -> Color(0xFFC0392B)
+}
+
+@Composable
+private fun ReadinessCard(r: Readiness) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Prontezza di oggi", style = MaterialTheme.typography.titleMedium)
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(
+                    "${r.score}",
+                    style = MaterialTheme.typography.displayMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = readinessColor(r.score),
+                )
+                Text(" / 100 · ${r.level}", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 8.dp))
+            }
+            // Una riga per componente: barra colorata + punteggio + dato da cui nasce
+            r.components.forEach { c ->
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(Modifier.fillMaxWidth()) {
+                        Text(c.name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                        Text("${c.score}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                    }
+                    LinearProgressIndicator(
+                        progress = { c.score / 100f },
+                        color = readinessColor(c.score),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text(c.detail, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            Text(
+                "Calcolata dall'app con sonno, HRV, FC a riposo, carico e palestra: non è il Training Readiness di Garmin.",
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 4.dp),
+            )
         }
     }
 }

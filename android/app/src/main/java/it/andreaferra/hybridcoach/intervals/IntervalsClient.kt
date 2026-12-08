@@ -27,6 +27,21 @@ data class IntervalsActivity(
     @SerialName("icu_intensity") val intensity: Double? = null,
 )
 
+/** Una giornata di benessere su Intervals.icu (id = data "2026-12-08"). HRV e sonno arrivano dal Garmin. */
+@Serializable
+data class IntervalsWellness(
+    val id: String,
+    /** Forma fisica: carico cronico (~42 giorni). */
+    val ctl: Double? = null,
+    /** Fatica: carico acuto (~7 giorni). */
+    val atl: Double? = null,
+    val restingHR: Int? = null,
+    /** HRV rMSSD notturno, in ms. */
+    val hrv: Double? = null,
+    val sleepSecs: Int? = null,
+    val sleepScore: Double? = null,
+)
+
 /**
  * Client per l'API di Intervals.icu con la API key personale dell'utente
  * (Impostazioni > Developer Settings su intervals.icu). Autenticazione Basic: utente "API_KEY".
@@ -45,6 +60,19 @@ class IntervalsClient(private val http: OkHttpClient) {
             http.newCall(request).execute().use { resp ->
                 if (!resp.isSuccessful) throw IOException("Intervals.icu ha risposto ${resp.code}")
                 json.decodeFromString<List<IntervalsActivity>>(resp.body?.string().orEmpty())
+            }
+        }
+
+    suspend fun wellness(athleteId: String, apiKey: String, oldest: LocalDate, newest: LocalDate): List<IntervalsWellness> =
+        withContext(Dispatchers.IO) {
+            val url = "https://intervals.icu/api/v1/athlete/$athleteId/wellness?oldest=$oldest&newest=$newest"
+            val request = Request.Builder()
+                .url(url)
+                .header("Authorization", Credentials.basic("API_KEY", apiKey))
+                .build()
+            http.newCall(request).execute().use { resp ->
+                if (!resp.isSuccessful) throw IOException("Intervals.icu (benessere) ha risposto ${resp.code}")
+                json.decodeFromString<List<IntervalsWellness>>(resp.body?.string().orEmpty())
             }
         }
 }

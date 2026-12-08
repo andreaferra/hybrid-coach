@@ -116,6 +116,15 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
                     { "${it.size} attività" + (it.firstOrNull()?.let { a -> ", ultima: ${a.startDateLocal?.take(10)} ${a.name ?: ""}" } ?: "") },
                     { "Errore: ${it.message}" },
                 )
+                lines += runCatching {
+                    c.intervals.wellness(s.intervalsAthleteId, s.intervalsApiKey, today.minusDays(days - 1L), today)
+                }.fold(
+                    { w ->
+                        "Benessere: HRV ${w.count { it.hrv != null }} giorni, sonno ${w.count { it.sleepSecs != null }}, " +
+                            "FC riposo ${w.count { it.restingHR != null }}, fatica/forma ${w.count { it.atl != null && it.ctl != null }}"
+                    },
+                    { "Benessere: errore ${it.message}" },
+                )
             }
             _diagnostics.value = lines
         }
