@@ -22,10 +22,13 @@ data class UserSettings(
     val myWhooshLoggedIn: Boolean = false,
     /** Per il carico bici da potenza. Null = si usa quella di Intervals, se c'è. */
     val ftpW: Int? = null,
+    /** Già decifrata, solo in memoria: non mostrarla nella UI né scriverla nei log. */
+    val hevyApiKey: String = "",
     /** Per il carico da cardio. Null = si usa quella di Intervals, se c'è. */
     val maxHr: Int? = null,
 ) {
     val intervalsConfigured get() = intervalsAthleteId.isNotBlank() && intervalsApiKey.isNotBlank()
+    val hevyConfigured get() = hevyApiKey.isNotBlank()
 }
 
 /** Sessione MyWhoosh: token e id utente ottenuti al login (la password non si salva). */
@@ -48,6 +51,7 @@ class SettingsStore(private val context: Context) {
         val mwWhooshId = stringPreferencesKey("mywhoosh_whoosh_id")
         val mwDeviceId = stringPreferencesKey("mywhoosh_device_id")
         val ftp = intPreferencesKey("ftp_w")
+        val hevyKeyEnc = stringPreferencesKey("hevy_api_key_enc")
         val maxHr = intPreferencesKey("max_hr")
     }
 
@@ -77,6 +81,17 @@ class SettingsStore(private val context: Context) {
             if (ftpW != null) it[Keys.ftp] = ftpW else it.remove(Keys.ftp)
             if (maxHr != null) it[Keys.maxHr] = maxHr else it.remove(Keys.maxHr)
         }
+    }
+
+    // ── Hevy ──
+
+    suspend fun saveHevyApiKey(key: String) {
+        if (key.isBlank()) return
+        context.dataStore.edit { it[Keys.hevyKeyEnc] = SecretBox.encrypt(key.trim()) }
+    }
+
+    suspend fun clearHevyApiKey() {
+        context.dataStore.edit { it.remove(Keys.hevyKeyEnc) }
     }
 
     suspend fun clearIntervalsApiKey() {
@@ -126,6 +141,7 @@ class SettingsStore(private val context: Context) {
         myWhooshEmail = this[Keys.mwEmail] ?: "",
         myWhooshLoggedIn = this[Keys.mwTokenEnc] != null,
         ftpW = this[Keys.ftp],
+        hevyApiKey = this[Keys.hevyKeyEnc]?.let { SecretBox.decrypt(it) } ?: "",
         maxHr = this[Keys.maxHr],
     )
 }

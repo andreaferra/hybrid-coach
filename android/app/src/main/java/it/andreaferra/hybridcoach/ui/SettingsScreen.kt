@@ -12,6 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DirectionsBike
+import androidx.compose.material.icons.outlined.FitnessCenter
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.MonitorHeart
 import androidx.compose.material.icons.outlined.Lock
@@ -52,6 +53,7 @@ fun SettingsScreen(vm: SettingsViewModel, exportVm: ExportViewModel) {
     var loaded by rememberSaveable { mutableStateOf(false) }
     var mwEmail by rememberSaveable { mutableStateOf("") }
     var mwPassword by rememberSaveable { mutableStateOf("") }
+    var hevyKey by rememberSaveable { mutableStateOf("") } // vuota: la chiave salvata non si mostra mai
     var ftp by rememberSaveable { mutableStateOf("") }
     var maxHr by rememberSaveable { mutableStateOf("") }
     var profileLoaded by rememberSaveable { mutableStateOf(false) }
@@ -131,6 +133,28 @@ fun SettingsScreen(vm: SettingsViewModel, exportVm: ExportViewModel) {
             mwStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = if (it.startsWith("Errore")) MaterialTheme.colorScheme.error else HcColors.Accent) }
         }
 
+        // ── Hevy (palestra) ──
+        HcCard(title = "Hevy", icon = Icons.Outlined.FitnessCenter) {
+            Text(
+                "Importa gli allenamenti di palestra con esercizi, serie e pesi. Serve Hevy Pro: " +
+                    "su hevy.com > Settings > Developer crea la API key e incollala qui.",
+                style = MaterialTheme.typography.bodySmall, color = HcColors.Muted,
+            )
+            OutlinedTextField(
+                hevyKey, { hevyKey = it },
+                label = { Text(if (saved.hevyConfigured) "API key salvata: lascia vuoto per non cambiarla" else "API key Hevy") },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (saved.hevyConfigured) SecureNote("API key salvata cifrata sul telefono")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(enabled = hevyKey.isNotBlank(), onClick = { vm.saveHevyKey(hevyKey); hevyKey = "" }) { Text("Salva") }
+                if (saved.hevyConfigured) TextButton(onClick = vm::clearHevyKey) { Text("Rimuovi chiave") }
+            }
+        }
+
         // ── Obiettivo ──
         HcCard(title = "Obiettivo", icon = Icons.Outlined.Flag) {
             OutlinedTextField(goal, { goal = it }, label = { Text("Es. granfondo a maggio, più forza nelle gambe") }, modifier = Modifier.fillMaxWidth())
@@ -163,7 +187,7 @@ fun SettingsScreen(vm: SettingsViewModel, exportVm: ExportViewModel) {
         // ── Verifica fonti ──
         HcCard(title = "Verifica fonti", icon = Icons.Outlined.Search) {
             Text(
-                "Controlla cosa arriva da Health Connect, Intervals.icu e MyWhoosh. Salva prima le credenziali.",
+                "Controlla cosa arriva da Health Connect, Intervals.icu, Hevy e MyWhoosh. Salva prima le credenziali.",
                 style = MaterialTheme.typography.bodySmall, color = HcColors.Muted,
             )
             OutlinedButton(onClick = vm::checkSources, enabled = diagnostics?.isEmpty() != true) { Text("Verifica fonti") }

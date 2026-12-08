@@ -27,6 +27,8 @@ enum class ActivityKind(val label: String, val endurance: Boolean) {
 enum class ActivitySource(val label: String, val rank: Int) {
     INTERVALS("Intervals", 4),
     MYWHOOSH("MyWhoosh", 3),
+    /** Hevy (palestra): tra i doppioni di forza vince sull'orologio, perché porta gli esercizi. */
+    HEVY("Hevy", 3),
     HEALTH_CONNECT("Health Connect", 2),
     MANUAL("Manuale", 1),
 }

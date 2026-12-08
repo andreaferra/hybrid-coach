@@ -7,6 +7,12 @@ import it.andreaferra.hybridcoach.data.SettingsStore
 import it.andreaferra.hybridcoach.health.DailyRecovery
 import it.andreaferra.hybridcoach.health.HealthRepository
 import it.andreaferra.hybridcoach.health.HealthWorkout
+import it.andreaferra.hybridcoach.hevy.HevyClient
+import it.andreaferra.hybridcoach.hevy.HevyWorkout
+import it.andreaferra.hybridcoach.hevy.averageRpe
+import it.andreaferra.hybridcoach.hevy.durationSec
+import it.andreaferra.hybridcoach.hevy.parseInstant
+import it.andreaferra.hybridcoach.hevy.summaryLine
 import it.andreaferra.hybridcoach.intervals.IntervalsActivity
 import it.andreaferra.hybridcoach.intervals.IntervalsClient
 import it.andreaferra.hybridcoach.mywhoosh.MyWhooshActivity
@@ -76,6 +82,7 @@ class SummaryRepository(
     private val health: HealthRepository,
     private val intervals: IntervalsClient,
     private val myWhoosh: MyWhooshClient,
+    private val hevy: HevyClient,
     private val gymDao: GymDao,
     private val manualDao: ManualActivityDao,
     private val settings: SettingsStore,
@@ -142,6 +149,13 @@ class SummaryRepository(
                 .getOrDefault(emptyList())
         }.orEmpty()
 
+        // ── Hevy (palestra) ──
+        val hevyWorkouts = if (s.hevyConfigured) {
+            runCatching { hevy.workoutsSince(s.hevyApiKey, activitiesFrom.atStartOfDay(zone).toInstant()) }
+                .onFailure { warnings += "Hevy: ${it.message}" }
+                .getOrDefault(emptyList())
+        } else emptyList()
+
         // ── Health Connect: ogni tipo si legge se il suo permesso è concesso ──
         val granted = runCatching { health.grantedPermissions() }.getOrDefault(emptySet())
         if (granted.isEmpty()) {
@@ -167,6 +181,7 @@ class SummaryRepository(
         val allActivities = mergeActivities(
             intervalsActs.mapNotNull { it.toItem() } +
                 mwActs.map { it.toItem() } +
+                hevyWorkouts.mapNotNull { it.toItem() } +
                 hcWorkouts.map { it.toItem() } +
                 manual.map { m ->
                     val date = LocalDate.ofEpochDay(m.epochDay)
@@ -213,6 +228,11 @@ class SummaryRepository(
 
         val activitiesByDay = activitiesWithLoad.groupBy { it.date }
         val gymByDay = gym.groupBy { LocalDate.ofEpochDay(it.epochDay) }
+        // Esercizi da Hevy, per giorno: si mostrano sempre, anche se tra i doppioni ha vinto la seduta dell'orologio
+        val hevyLinesByDay = hevyWorkouts
+            .mapNotNull { w -> parseInstant(w.startTime)?.let { it.atZone(zone).toLocalDate() to w } }
+            .groupBy({ it.first }, { it.second })
+            .mapValues { (_, ws) -> ws.flatMap { w -> w.exercises.sortedBy { it.index ?: 0.0 }.map { it.summaryLine() } } }
 
         val daySummaries = (0 until days).map { offset ->
             val d = today.minusDays(offset.toLong())
@@ -221,13 +241,13 @@ class SummaryRepository(
                 activities = activitiesByDay[d].orEmpty(),
                 gym = gymByDay[d].orEmpty().map { e ->
                     "${e.exercise} ${e.sets}x${e.reps}" + (e.weightKg?.let { " @ $it kg" } ?: "")
-                },
+                } + hevyLinesByDay[d].orEmpty(),
                 recovery = recoveryAllByDay[d],
             )
         }
 
         // Giorni con forza: palestra registrata nell'app o seduta di forza da qualsiasi fonte
-        val strengthDays = (gymByDay.keys + activitiesWithLoad.filter { it.kind == ActivityKind.STRENGTH }.map { it.date }).toSet()
+        val strengthDays = (gymByDay.keys + hevyLinesByDay.keys + activitiesWithLoad.filter { it.kind == ActivityKind.STRENGTH }.map { it.date }).toSet()
 
         // Prontezza di un giorno: medie personali sui 14 giorni precedenti, come per oggi
         fun readinessFor(d: LocalDate): Readiness? {
@@ -307,6 +327,23 @@ class SummaryRepository(
             distanceM = distanceM.takeIf { it > 0 },
             avgW = avgPowerW,
             avgHr = avgHr,
+        )
+    }
+
+    /** Seduta Hevy come attività di forza; carico ≈ da durata e RPE medio delle serie, se l'utente lo segna. */
+    private fun HevyWorkout.toItem(): ActivityItem? {
+        val start = parseInstant(startTime)?.let { LocalDateTime.ofInstant(it, zone) } ?: return null
+        val dur = durationSec()
+        val rpe = averageRpe()
+        return ActivityItem(
+            source = ActivitySource.HEVY,
+            kind = ActivityKind.STRENGTH,
+            date = start.toLocalDate(),
+            start = start,
+            title = title?.takeIf { it.isNotBlank() } ?: "Palestra",
+            durationSec = dur,
+            load = if (dur != null && rpe != null) estimatedLoad(dur / 60, rpe) else null,
+            loadEstimated = true,
         )
     }
 

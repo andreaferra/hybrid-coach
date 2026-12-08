@@ -232,6 +232,7 @@ private fun ActivitySource.short() = when (this) {
     ActivitySource.INTERVALS -> "Intervals"
     ActivitySource.MYWHOOSH -> "MyWhoosh"
     ActivitySource.HEALTH_CONNECT -> "Garmin/HC"
+    ActivitySource.HEVY -> "Hevy"
     ActivitySource.MANUAL -> "Manuale"
 }
 

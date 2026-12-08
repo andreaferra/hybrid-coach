@@ -6,8 +6,8 @@ Istruzioni per Claude Code su questo repository. Rispondi e commenta il codice i
 
 **Hybrid Coach**: app Android personale per chi fa sport aerobici (bici, corsa, nuoto, camminata…) + palestra. Mostra un riepilogo giorno per giorno (ultimi 14 giorni) che unisce:
 
-- **Attività** da Intervals.icu (API key), MyWhoosh (login, API non ufficiali), Health Connect (qualsiasi app, es. Garmin) e inserite a mano, senza doppioni
-- **Palestra** registrata a mano nell'app (database locale Room)
+- **Attività** da Intervals.icu (API key), MyWhoosh (login, API non ufficiali), Hevy (API key, serve Hevy Pro), Health Connect (qualsiasi app, es. Garmin) e inserite a mano, senza doppioni
+- **Palestra** registrata a mano nell'app (database locale Room) o importata da Hevy
 - **Recupero** da Health Connect e dal benessere Intervals (HRV, FC a riposo, sonno, fatica/forma)
 
 Nessun backend: tutti i dati restano sul telefono. Un coach AI (Claude via Supabase Edge Function) esisteva nel primo commit (`badbd63`) ed è stato **tolto di proposito** in `66840d7`: non reintrodurlo se non richiesto esplicitamente.
@@ -35,6 +35,7 @@ Tutto il codice è in `android/app/src/main/java/it/andreaferra/hybridcoach/`:
 | `data/GymDatabase.kt` | Room v2: `GymEntry` (esercizio di palestra) e `ManualActivity` (attività inserita a mano, ora facoltativa); migrazione 1→2 |
 | `data/SettingsStore.kt` | DataStore: ID atleta Intervals, obiettivo, email MyWhoosh, FTP e FC max; API key Intervals e token MyWhoosh **cifrati** con `SecretBox` (migra la vecchia API key in chiaro) |
 | `data/SecretBox.kt` | Cifratura AES-GCM con chiave nell'Android Keystore (EncryptedSharedPreferences è deprecato) |
+| `hevy/HevyClient.kt`, `HevyMapping.kt` | API pubblica Hevy (`GET /v1/workouts`, header `api-key`, max 10 per pagina, dal più recente); righe esercizio leggibili, durata e RPE medio (funzioni pure, testate in `HevyMappingTest`) |
 | `mywhoosh/MyWhooshClient.kt`, `MyWhooshParser.kt` | Login e elenco attività MyWhoosh, portati da `andreaferra/mywhoosh2garmin`; parser tollerante testato |
 | `summary/Activities.kt` | Modello unico `ActivityItem` (fonte, tipo, ora, metriche) e `mergeActivities` per unire tutte le fonti senza doppioni |
 | `summary/Load.kt` | Carico su scala unica tipo TSS: `powerLoad` (bici), `hrLoad` (hrTSS da TRIMP), `withComputedLoad`; testato in `LoadTest` |
@@ -50,14 +51,14 @@ Tutto il codice è in `android/app/src/main/java/it/andreaferra/hybridcoach/`:
 | `ui/ReadinessViews.kt` | Card prontezza: spiegazione (icona ⓘ), grafico 14 giorni con fasce colorate (Canvas, tocco per il valore), legenda macro stati |
 | `ui/TodayScreen.kt` | Riepilogo settimanale, recupero di oggi rispetto alla media, schede dei 14 giorni |
 | `ui/GymScreen.kt` | Scheda "Registra": sottoschede Attività (inserimento manuale) e Palestra |
-| `ui/SettingsScreen.kt` | Riquadri Intervals, MyWhoosh (login), Obiettivo, Verifica fonti |
+| `ui/SettingsScreen.kt` | Riquadri Intervals, MyWhoosh (login), Hevy, Obiettivo, Profilo atleta (FTP, FC max), Export per AI, Verifica fonti |
 | `ui/PrivacyActivity.kt` | Spiegazione dell'uso dei dati, richiesta da Health Connect (intent `ACTION_SHOW_PERMISSIONS_RATIONALE` e alias per Android 14+ nel manifest) |
 
 ## Regole del dominio da rispettare
 
 - **Doppioni** (`summary/Dedup.kt` + `summary/Activities.kt`, testati in `DedupTest` e `ActivitiesTest`):
   - tutte le attività (Intervals, MyWhoosh, Health Connect, manuali) passano da `mergeActivities`: due sedute dello **stesso tipo** sono la stessa se iniziano a meno di 10 minuti e la durata differisce al massimo del 15% o di 3 minuti;
-  - tra i doppioni si tiene quella con più dati (`richness`); a parità vince la fonte con rank più alto (Intervals > MyWhoosh > Health Connect > Manuale) e, dentro Intervals, la copia col nome "MyWhoosh";
+  - tra i doppioni si tiene quella con più dati (`richness`); a parità vince la fonte con rank più alto (Intervals > MyWhoosh = Hevy > Health Connect > Manuale) e, dentro Intervals, la copia col nome "MyWhoosh";
   - le attività senza ora (manuali senza ora) non si scartano mai;
   - se Intervals è configurato, da Health Connect si escludono comunque le attività di ciclismo (`EXERCISE_TYPE_BIKING`, `BIKING_STATIONARY`).
 - **Tipi di attività** (`ActivityKind`): RIDE, RUN, SWIM, WALK, STRENGTH, OTHER. Tutti tranne STRENGTH sono `endurance` e si sommano nel **carico aerobico** settimanale (anche diviso per sport). I nomi dell'enum sono salvati nel DB per le attività manuali: non rinominarli. Mappatura da Intervals (`intervalsKind`) e da Health Connect in `SummaryRepository`.
@@ -72,8 +73,9 @@ Tutto il codice è in `android/app/src/main/java/it/andreaferra/hybridcoach/`:
 - **Prontezza** (`summary/Readiness.kt`): media pesata di componenti 0-100 (sonno stanotte 20%, sonno 3 notti 10%, HRV vs media 25%, FC riposo vs media 15%, carico ATL/CTL 20%, forza ieri/l'altro ieri 10%); i componenti senza dati si escludono e il peso si ridistribuisce; servono almeno 2 componenti. Fasce come Garmin (95/75/50/25). Lo storico dei 14 giorni usa per ogni giorno le medie dei 14 giorni precedenti (per questo si leggono 28 giorni di recupero). Non è il Training Readiness di Garmin, che non è leggibile.
 - **Fonti indipendenti:** se una fonte fallisce (permessi mancanti, Intervals giù), il riepilogo deve comunque mostrare le altre e un avviso.
 - **Health Connect:** la FC media di una seduta si calcola dai campioni `HeartRateRecord` dentro l'intervallo della seduta (permesso `READ_HEART_RATE`; senza permesso la seduta arriva senza FC). Ogni nuovo tipo di record richiede di aggiornare *insieme* il set `permissions` in `HealthRepository` e i `<uses-permission android:name="android.permission.health.READ_...">` nel manifest. Garmin non scrive tutto (per esempio Body Battery non è un tipo di Health Connect).
+- **Hevy:** ogni allenamento diventa un'attività di forza (passa dai doppioni, carico ≈ da durata e RPE medio se presente) e i suoi esercizi finiscono **sempre** nella palestra del giorno (`DaySummary.gym`), anche se tra i doppioni vince la seduta dell'orologio. Le serie di riscaldamento non contano. API key cifrata con `SecretBox` come quella di Intervals.
 - **Niente Strava:** scelta voluta per via dei termini della sua API.
-- **Segreti:** API key Intervals e token MyWhoosh solo cifrati con `SecretBox` nel DataStore; la password MyWhoosh non si salva; la UI non mostra mai la chiave salvata. Niente segreti in codice, log o file versionati.
+- **Segreti:** API key Intervals e Hevy e token MyWhoosh solo cifrati con `SecretBox` nel DataStore; la password MyWhoosh non si salva; la UI non mostra mai la chiave salvata. Niente segreti in codice, log o file versionati.
 - **MyWhoosh:** API non ufficiali, possono cambiare. Su 401 la sessione si cancella e l'utente rifà l'accesso.
 - **Export per AI:** mai includere credenziali o token; solo dati di allenamento e obiettivo. Condivisione tramite `Intent.ACTION_SEND` (testo), così l'utente sceglie l'app.
 - **Attività manuali:** carico stimato da durata e RPE (`estimatedLoad`, ~TSS), mostrato con "≈" e non usato per scegliere tra doppioni.

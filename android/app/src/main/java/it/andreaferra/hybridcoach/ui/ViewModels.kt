@@ -153,6 +153,14 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
         }
     }
 
+    fun saveHevyKey(key: String) {
+        viewModelScope.launch { c.settings.saveHevyApiKey(key) }
+    }
+
+    fun clearHevyKey() {
+        viewModelScope.launch { c.settings.clearHevyApiKey() }
+    }
+
     fun clearApiKey() {
         viewModelScope.launch { c.settings.clearIntervalsApiKey() }
     }
@@ -224,6 +232,16 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
                             "FC riposo ${w.count { it.restingHR != null }}, fatica/forma ${w.count { it.atl != null && it.ctl != null }}"
                     },
                     { "Benessere: errore ${it.message}" },
+                )
+            }
+            lines += "— Hevy (ultimi $days giorni) —"
+            if (!s.hevyConfigured) {
+                lines += "Non configurato"
+            } else {
+                val from = LocalDate.now().minusDays(days - 1L).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant()
+                lines += runCatching { c.hevy.workoutsSince(s.hevyApiKey, from) }.fold(
+                    { "${it.size} allenamenti" + (it.firstOrNull()?.let { w -> ", ultimo: ${w.startTime?.take(10)} ${w.title ?: ""}" } ?: "") },
+                    { "Errore: ${it.message}" },
                 )
             }
             lines += "— MyWhoosh (ultimi $days giorni) —"
