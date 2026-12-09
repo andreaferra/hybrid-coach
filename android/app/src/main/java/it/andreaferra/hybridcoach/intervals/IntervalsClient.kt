@@ -5,6 +5,13 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
 import okhttp3.Credentials
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -29,7 +36,29 @@ data class IntervalsActivity(
     @SerialName("icu_ftp") val ftp: Int? = null,
     @SerialName("athlete_max_hr") val athleteMaxHr: Int? = null,
     @SerialName("icu_resting_hr") val restingHr: Int? = null,
+    /** Secondi per zona di potenza e di FC. Formato tollerante: lista di numeri o di oggetti {id, secs}. */
+    @SerialName("icu_zone_times") val powerZoneTimes: JsonElement? = null,
+    @SerialName("icu_hr_zone_times") val hrZoneTimes: JsonElement? = null,
 )
+
+/**
+ * Secondi per zona dal JSON di Intervals. Accetta [120, 300, …] oppure [{"id":"Z1","secs":120}, …];
+ * la voce "SS" (sweet spot) si salta perché si sovrappone alle zone 3-4.
+ */
+fun zoneSeconds(el: JsonElement?): List<Int> {
+    val arr = el as? JsonArray ?: return emptyList()
+    return arr.mapNotNull { item ->
+        when (item) {
+            is JsonPrimitive -> item.intOrNull ?: item.doubleOrNull?.toInt()
+            is JsonObject -> {
+                val id = (item["id"] as? JsonPrimitive)?.contentOrNull
+                if (id.equals("SS", ignoreCase = true)) null
+                else (item["secs"] as? JsonPrimitive)?.let { it.intOrNull ?: it.doubleOrNull?.toInt() }
+            }
+            else -> null
+        }
+    }
+}
 
 /** Una giornata di benessere su Intervals.icu (id = data "2026-12-08"). HRV e sonno arrivano dal Garmin. */
 @Serializable

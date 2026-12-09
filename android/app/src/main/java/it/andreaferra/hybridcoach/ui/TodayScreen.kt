@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,7 +21,9 @@ import androidx.compose.material.icons.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.Pool
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.MonitorWeight
 import androidx.compose.material.icons.outlined.ShowChart
@@ -30,6 +33,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,13 +41,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.health.connect.client.PermissionController
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import it.andreaferra.hybridcoach.health.StageType
 import it.andreaferra.hybridcoach.summary.ActivityItem
+import it.andreaferra.hybridcoach.summary.IntensitySplit
 import it.andreaferra.hybridcoach.summary.ActivityKind
 import it.andreaferra.hybridcoach.summary.ActivitySource
 import it.andreaferra.hybridcoach.summary.DaySummary
@@ -132,7 +139,9 @@ fun TodayScreen(vm: TodayViewModel, exportVm: ExportViewModel) {
                 s.summary.readiness?.let { r -> item { ReadinessCard(r, s.summary.readinessHistory) } }
                 item { WeekCard(s.summary) }
                 if (s.summary.load.isNotEmpty()) item { LoadCard(s.summary) }
+                if (s.summary.zoneWeeks.any { it.split.totalSec > 0 }) item { ZonesCard(s.summary) }
                 item { RecoveryCard(s.summary) }
+                if (s.summary.lastNight != null || s.summary.days.any { it.recovery?.sleepStages != null }) item { SleepCard(s.summary) }
                 if (s.summary.weight.size >= 2) item { WeightCard(s.summary) }
                 if (s.summary.warnings.isNotEmpty()) {
                     item {
@@ -207,6 +216,108 @@ private fun LoadCard(summary: Summary) {
                 ChartSeries("Forma", HcColors.Accent, summary.load.map { it.date to it.ctl }),
             ),
         )
+    }
+}
+
+// ── Zone di allenamento ──
+
+private val ZoneLow = Color(0xFF4DD0E1)
+private val ZoneHigh = Color(0xFFF5B041)
+private val ZoneAnaerobic = Color(0xFFE056A0)
+
+/** Tempo negli sport aerobici diviso in aerobica bassa, aerobica alta e anaerobica (ultime 4 settimane). */
+@Composable
+private fun ZonesCard(summary: Summary) {
+    val total = summary.zoneWeeks.fold(IntensitySplit()) { acc, w -> acc + w.split }
+    val sum = total.totalSec.coerceAtLeast(1)
+    HcCard(title = "Zone di allenamento", icon = Icons.Outlined.Speed, help = Help.ZONES) {
+        Text("Ultime 4 settimane, solo sport aerobici", style = MaterialTheme.typography.labelMedium, color = HcColors.Muted)
+        listOf(
+            Triple("Aerobica bassa", total.lowSec, ZoneLow),
+            Triple("Aerobica alta", total.highSec, ZoneHigh),
+            Triple("Anaerobica", total.anaerobicSec, ZoneAnaerobic),
+        ).forEach { (name, sec, color) ->
+            val pct = sec * 100 / sum
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row {
+                    Text(name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    Text("${formatHm(sec)} · $pct%", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                }
+                LinearProgressIndicator(
+                    progress = { sec.toFloat() / sum }, color = color, trackColor = HcColors.Tile,
+                    modifier = Modifier.fillMaxWidth().height(8.dp), strokeCap = StrokeCap.Round, gapSize = 0.dp, drawStopIndicator = {},
+                )
+            }
+        }
+        val weekLabel = DateTimeFormatter.ofPattern("d/M")
+        StackedBarChart(
+            summary.zoneWeeks.map { w -> w.weekStart.format(weekLabel) to listOf(w.split.lowSec / 3600.0, w.split.highSec / 3600.0, w.split.anaerobicSec / 3600.0) },
+            listOf(ZoneLow, ZoneHigh, ZoneAnaerobic),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            LegendDot("bassa", ZoneLow); LegendDot("alta", ZoneHigh); LegendDot("anaerobica", ZoneAnaerobic)
+        }
+        if (total.estimated) {
+            Text(
+                "Alcune attività non hanno il dettaglio per zona: sono stimate dall'intensità media o dalla fatica percepita.",
+                style = MaterialTheme.typography.labelSmall, color = HcColors.Muted,
+            )
+        }
+    }
+}
+
+private fun formatHm(sec: Int): String = if (sec >= 3600) "${sec / 3600} h ${(sec % 3600) / 60} min" else "${sec / 60} min"
+
+// ── Sonno ──
+
+private val SleepDeep = Color(0xFF3949AB)
+private val SleepLight = Color(0xFF64B5F6)
+private val SleepRem = Color(0xFFBA68C8)
+private val SleepAwake = Color(0xFFF5B041)
+private val SleepOther = Color(0xFF78909C)
+
+@Composable
+private fun SleepCard(summary: Summary) {
+    val todayStages = summary.days.firstOrNull()?.recovery?.sleepStages
+    HcCard(title = "Sonno di stanotte", icon = Icons.Outlined.Bedtime, help = Help.SLEEP_STAGES) {
+        todayStages?.let { st ->
+            Text(
+                "Dormito ${formatHm(st.asleep * 60)}" + (if (st.awake > 0) " · sveglio ${st.awake} min" else ""),
+                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatTile("${st.deep}", "profondo min", Modifier.weight(1f), valueColor = SleepDeep)
+                StatTile("${st.light}", "leggero min", Modifier.weight(1f), valueColor = SleepLight)
+                StatTile("${st.rem}", "REM min", Modifier.weight(1f), valueColor = SleepRem)
+            }
+        }
+        summary.lastNight?.let { n ->
+            Hypnogram(
+                startMs = n.startMs, endMs = n.endMs,
+                stages = n.stages.map { Triple(it.startMs, it.endMs, it.type) },
+                levels = mapOf(
+                    StageType.AWAKE to (0 to SleepAwake), StageType.AWAKE_IN_BED to (0 to SleepAwake), StageType.OUT_OF_BED to (0 to SleepAwake),
+                    StageType.REM to (1 to SleepRem),
+                    StageType.LIGHT to (2 to SleepLight), StageType.SLEEPING to (2 to SleepOther), StageType.UNKNOWN to (2 to SleepOther),
+                    StageType.DEEP to (3 to SleepDeep),
+                ),
+                rowLabels = listOf("Sveglio", "REM", "Leggero", "Profondo"),
+            )
+        }
+        val nights = summary.days.reversed().filter { it.recovery?.sleepStages != null }
+        if (nights.size >= 2) {
+            Text("Ultime notti (ore)", style = MaterialTheme.typography.labelMedium, color = HcColors.Muted)
+            StackedBarChart(
+                nights.map { d ->
+                    val st = d.recovery!!.sleepStages!!
+                    "${d.date.dayOfMonth}" to listOf(st.deep / 60.0, st.light / 60.0, st.rem / 60.0, st.other / 60.0)
+                },
+                listOf(SleepDeep, SleepLight, SleepRem, SleepOther),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                LegendDot("profondo", SleepDeep); LegendDot("leggero", SleepLight); LegendDot("REM", SleepRem)
+            }
+        }
     }
 }
 

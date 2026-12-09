@@ -327,4 +327,28 @@ object Help {
             "Il repo è privato: per il controllo automatico serve un token GitHub di sola lettura, salvato cifrato. " +
             "Senza token puoi sempre aprire la pagina download."
     )
+
+    // ── Oggi: zone e fasi del sonno ──
+
+    val ZONES = HelpText(
+        "Zone di allenamento",
+        "Il tempo passato negli sport aerobici, diviso in tre fasce come il \"focus carico\" di Garmin:\n\n" +
+            "• Aerobica bassa (zone 1-2): fondo lento, sotto l'80% della FC max o fino al 75% dell'FTP. Costruisce la base.\n" +
+            "• Aerobica alta (zone 3-4): medio e soglia, 80-90% della FC max o 76-105% dell'FTP.\n" +
+            "• Anaerobica (zona 5 e oltre): sopra la soglia, oltre il 90% della FC max o il 105% dell'FTP.\n\n" +
+            "Fonte: il tempo per zona di Intervals.icu (potenza per la bici, cardio per gli altri sport) o i campioni di FC " +
+            "di Health Connect. Se mancano, l'intera attività va nella fascia della sua intensità media, o della fatica " +
+            "percepita per quelle inserite a mano.\n\n" +
+            "Per un amatore di solito la maggior parte del tempo (circa tre quarti) sta in aerobica bassa; " +
+            "troppo tempo in alta può voler dire uscite \"sempre a metà\"."
+    )
+    val SLEEP_STAGES = HelpText(
+        "Fasi del sonno",
+        "Il grafico mostra come si sono alternate le fasi durante la notte, come registrate dall'orologio:\n\n" +
+            "• Profondo: il sonno più ristoratore per il fisico, soprattutto nella prima parte della notte.\n" +
+            "• Leggero: la parte più lunga della notte.\n• REM: legato al recupero mentale, più frequente verso il mattino.\n" +
+            "• Sveglio: brevi risvegli, normali se pochi.\n\n" +
+            "Le barre sotto mostrano le ore di ogni fase nelle ultime notti. Le ore dormite non contano i momenti da sveglio. " +
+            "Se l'orologio non registra le fasi, il sonno compare come \"non classificato\"."
+    )
 }

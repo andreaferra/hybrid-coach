@@ -1,5 +1,7 @@
 package it.andreaferra.hybridcoach.health
 
+import kotlinx.serialization.Serializable
+
 /*
  * Calcolo del tempo effettivamente dormito. Funzioni pure (niente Android): testate in SleepCalcTest.
  *
@@ -9,6 +11,7 @@ package it.andreaferra.hybridcoach.health
  */
 
 /** Una fase dentro la sessione: inizio e fine in millisecondi, tipo come in SleepSessionRecord.STAGE_TYPE_*. */
+@Serializable
 data class SleepStage(val startMs: Long, val endMs: Long, val type: Int)
 
 /** Una sessione di sonno con le sue fasi e l'app che l'ha scritta. */
@@ -43,6 +46,41 @@ fun asleepMinutes(session: SleepSession): Long {
     val unknown = if (known) 0L else stages.filter { it.type == StageType.UNKNOWN }.sumOf { it.endMs - it.startMs }
     return (asleep + unknown) / 60_000
 }
+
+/** Minuti per fase di una notte (o di un giorno). "other" = sonno senza fase (alcune app non le distinguono). */
+@Serializable
+data class StageMinutes(val deep: Int = 0, val light: Int = 0, val rem: Int = 0, val awake: Int = 0, val other: Int = 0) {
+    val asleep get() = deep + light + rem + other
+    operator fun plus(o: StageMinutes) = StageMinutes(deep + o.deep, light + o.light, rem + o.rem, awake + o.awake, other + o.other)
+}
+
+/** Sessione principale da mostrare come grafico (la notte): inizio, fine e fasi. */
+@Serializable
+data class SleepNight(val startMs: Long, val endMs: Long, val stages: List<SleepStage>)
+
+fun stageMinutes(session: SleepSession): StageMinutes {
+    fun sum(vararg types: Int) = (session.stages.filter { it.type in types }.sumOf { it.endMs - it.startMs } / 60_000).toInt()
+    if (session.stages.isEmpty()) return StageMinutes(other = ((session.endMs - session.startMs) / 60_000).toInt())
+    return StageMinutes(
+        deep = sum(StageType.DEEP),
+        light = sum(StageType.LIGHT),
+        rem = sum(StageType.REM),
+        awake = sum(StageType.AWAKE, StageType.AWAKE_IN_BED, StageType.OUT_OF_BED),
+        other = sum(StageType.SLEEPING) + if (session.stages.any { it.type in ASLEEP || it.type in AWAKE }) 0 else sum(StageType.UNKNOWN),
+    )
+}
+
+/** L'app che ha registrato più sonno quel giorno (per non sommare lo stesso sonno scritto da due app). */
+private fun bestSource(sessions: List<SleepSession>): List<SleepSession> =
+    sessions.groupBy { it.source }.values.maxByOrNull { perApp -> perApp.sumOf { asleepMinutes(it) } }.orEmpty()
+
+/** Minuti per fase in un giorno (stessa scelta dell'app di [asleepHoursForDay]). */
+fun stageMinutesForDay(sessions: List<SleepSession>): StageMinutes? =
+    bestSource(sessions).takeIf { it.isNotEmpty() }?.fold(StageMinutes()) { acc, s -> acc + stageMinutes(s) }
+
+/** La notte (sessione più lunga) da disegnare come grafico delle fasi. */
+fun mainNight(sessions: List<SleepSession>): SleepNight? =
+    bestSource(sessions).maxByOrNull { it.endMs - it.startMs }?.let { SleepNight(it.startMs, it.endMs, it.stages.sortedBy { s -> s.startMs }) }
 
 /**
  * Ore dormite in un giorno da tutte le sessioni che finiscono quel giorno.

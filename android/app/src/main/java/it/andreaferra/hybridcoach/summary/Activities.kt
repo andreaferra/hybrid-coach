@@ -65,6 +65,10 @@ data class ActivityItem(
     val athleteRestHr: Int? = null,
     /** Per Intervals: il nome inizia con "MyWhoosh" (copia caricata da MyWhoosh, con il nome del percorso). */
     val preferredName: Boolean = false,
+    /** Fatica percepita 1-10 (attività manuali). */
+    val rpe: Int? = null,
+    /** Tempo nelle tre fasce di intensità (aerobica bassa/alta, anaerobica): vedi Zones.kt. */
+    val zones: IntensitySplit? = null,
 )
 
 /** Più dati ha un'attività, più è "ricca"; a parità vince la fonte con rank più alto. */

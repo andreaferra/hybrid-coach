@@ -91,7 +91,7 @@ fun exportMarkdown(summary: Summary, goal: String, generatedOn: LocalDate, quest
     }
 
     appendLine("## Recupero giornaliero")
-    appendLine("| Data | HRV ms | FC riposo | Sonno h |")
+    appendLine("| Data | HRV ms | FC riposo | Sonno h (dormito) |")
     appendLine("|---|---|---|---|")
     days.forEach { d ->
         val r = d.recovery
@@ -107,6 +107,31 @@ fun exportMarkdown(summary: Summary, goal: String, generatedOn: LocalDate, quest
         appendLine("|---|---|---|---|---|")
         summary.load.forEach { l ->
             appendLine("| ${l.date.format(dateFmt)} | ${l.load.roundToInt()} | ${l.atl.roundToInt()} | ${l.ctl.roundToInt()} | ${l.tsb.roundToInt()} |")
+        }
+        appendLine()
+    }
+
+    if (summary.zoneWeeks.any { it.split.totalSec > 0 }) {
+        appendLine("## Zone di allenamento (sport aerobici, minuti per settimana)")
+        appendLine("Aerobica bassa = zone 1-2, aerobica alta = zone 3-4, anaerobica = zona 5 e oltre.")
+        appendLine()
+        appendLine("| Settimana dal | Aerobica bassa | Aerobica alta | Anaerobica |")
+        appendLine("|---|---|---|---|")
+        summary.zoneWeeks.forEach { w ->
+            appendLine("| ${w.weekStart.format(dateFmt)} | ${w.split.lowSec / 60} | ${w.split.highSec / 60} | ${w.split.anaerobicSec / 60} |")
+        }
+        if (summary.zoneWeeks.any { it.split.estimated }) appendLine("\nAlcune attività senza dettaglio per zona sono stimate dall'intensità media.")
+        appendLine()
+    }
+
+    val nightsWithStages = days.filter { it.recovery?.sleepStages != null }
+    if (nightsWithStages.isNotEmpty()) {
+        appendLine("## Fasi del sonno (minuti)")
+        appendLine("| Notte che finisce il | Dormito | Profondo | Leggero | REM | Sveglio |")
+        appendLine("|---|---|---|---|---|---|")
+        nightsWithStages.forEach { d ->
+            val st = d.recovery!!.sleepStages!!
+            appendLine("| ${d.date.format(dateFmt)} | ${st.asleep} | ${st.deep} | ${st.light} | ${st.rem} | ${st.awake} |")
         }
         appendLine()
     }

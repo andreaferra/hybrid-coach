@@ -42,10 +42,11 @@ Tutto il codice è in `android/app/src/main/java/it/andreaferra/hybridcoach/`:
 | `mywhoosh/MyWhooshClient.kt`, `MyWhooshParser.kt` | Login e elenco attività MyWhoosh, portati da `andreaferra/mywhoosh2garmin`; parser tollerante testato |
 | `summary/Activities.kt` | Modello unico `ActivityItem` (fonte, tipo, ora, metriche) e `mergeActivities` per unire tutte le fonti senza doppioni |
 | `summary/Load.kt` | Carico su scala unica tipo TSS: `powerLoad` (bici), `hrLoad` (hrTSS da TRIMP), `withComputedLoad`; testato in `LoadTest` |
-| `health/SleepCalc.kt` | Tempo dormito dalle fasi di sonno (esclusi i momenti da sveglio), senza sommare lo stesso sonno scritto da più app; testato in `SleepCalcTest` |
+| `health/SleepCalc.kt` | Tempo dormito dalle fasi di sonno (esclusi i momenti da sveglio), minuti per fase, notte principale per l'ipnogramma; lo stesso sonno scritto da più app non si somma; testato in `SleepCalcTest` |
 | `health/HealthRepository.kt` | Permessi e letture Health Connect, con paginazione; legge ogni tipo solo se il suo permesso è concesso; `diagnostics()` per la verifica fonti; aggrega per giorno (HRV media, FC riposo minima, sonno = tempo dormito attribuito al giorno del risveglio) |
 | `intervals/IntervalsClient.kt` | `GET .../activities` e `GET .../wellness` (HRV Garmin, sonno, FC riposo, fatica `atl` e forma `ctl`), Basic auth con utente `API_KEY` |
 | `summary/Load.kt` | Prima parte: carico di ogni attività su scala unica (`withComputedLoad`: potenza, cardio, RPE, fonte; testato in `LoadTest`). Seconda parte: carico totale giornaliero `dailyLoads` (aerobico + forza) e `loadSeries` (ATL 7 gg, CTL 42 gg, TSB); testato in `DailyLoadTest` |
+| `summary/Zones.kt` | Tre fasce di intensità (aerobica bassa Z1-2, alta Z3-4, anaerobica Z5+) da tempi per zona Intervals, campioni FC di Health Connect o stima da intensità media/RPE; `zoneWeeks`; testato in `ZonesTest` |
 | `summary/GymProgress.kt` | 1RM stimato (Epley), progressi per esercizio, volume settimanale; testato in `GymProgressTest` |
 | `summary/SummaryCache.kt` | Ultimo `Summary` in JSON su file (scrittura atomica): mostrato subito all'apertura e letto dal widget |
 | `refresh/RefreshService.kt` | Unico punto che scarica il riepilogo, aggiorna cache e widget (usato da app e worker) |
@@ -61,7 +62,7 @@ Tutto il codice è in `android/app/src/main/java/it/andreaferra/hybridcoach/`:
 | `ui/ExportViews.kt` | Riquadro "Esporta per AI" (7/14/28 giorni, domanda facoltativa, condividi o copia) e `HandleExportResult` (menù di condivisione Android / appunti) |
 | `ui/Theme.kt` | Tema scuro (sempre), colori `HcColors` (Warning arancione per gli avvisi, Error rosso solo per errori veri), `HcCard`, `StatTile`, `SectionTitle` (tutti con parametro `help` facoltativo), `rememberConfirm()` (Toast di conferma) |
 | `ui/Help.kt` | Spiegazioni di campi e valori: `HelpText`, `InfoButton` (icona ⓘ che apre una finestrina), `HelpDialog` e l'oggetto `Help` con **tutti** i testi |
-| `ui/Charts.kt` | `LineChart` (più serie) e `BarChart` generici su Canvas |
+| `ui/Charts.kt` | `LineChart` (più serie), `BarChart`, `StackedBarChart` e `Hypnogram` (fasi del sonno) generici su Canvas |
 | `ui/MainActivity.kt` | Scaffold con bottom bar e Navigation Compose (Oggi, Registra, Impostazioni). Niente menù laterale: con 3 sezioni la barra in basso è più comoda |
 | `ui/ReadinessViews.kt` | Card prontezza: spiegazione (icona ⓘ), grafico 14 giorni con fasce colorate (Canvas, tocco per il valore), legenda macro stati |
 | `ui/TodayScreen.kt` | Riepilogo settimanale, carico totale, recupero di oggi rispetto alla media, peso, schede dei 14 giorni |
@@ -84,6 +85,8 @@ Tutto il codice è in `android/app/src/main/java/it/andreaferra/hybridcoach/`:
   - forza: niente cardio, solo RPE;
   - FTP e FC max dal **Profilo atleta** nelle impostazioni, altrimenti quelli di Intervals (`icu_ftp`, `athlete_max_hr`); FC a riposo = media personale dal recupero, altrimenti `icu_resting_hr`;
   - la UI e l'export mostrano sempre come è stato calcolato (`loadBasis`).
+- **Zone** (`summary/Zones.kt`): solo sport aerobici; fonte in ordine: tempi per zona Intervals (bici: potenza, poi FC; altri: FC), campioni FC di Health Connect (soglie 80%/90% della FC max), stima dell'intera attività dall'intensità media (potenza/FTP 75%/105%, FC/FCmax 80%/90%) o dall'RPE (1-4, 5-7, 8-10). Le stime sono segnalate.
+- **Sonno:** si conta il tempo dormito (fasi leggero, profondo, REM, "dormendo"), mai il tempo a letto; senza fasi, la durata della sessione.
 - **Recupero:** HRV preferibilmente dal benessere Intervals (Garmin non lo manda a Health Connect); FC a riposo e sonno da Health Connect, con Intervals come riserva.
 - **Carico totale** (`summary/Load.kt`, seconda parte): 8 settimane di attività da tutte le fonti + palestra; per ogni attività il carico di `withComputedLoad` (potenza/cardio/RPE/fonte), altrimenti stimato dalla durata (bici 55/h, forza RPE 6, altri sport RPE 5); palestra app = serie × 3 min alla RPE media o 7; forza Garmin e palestra app nello stesso giorno: si tiene il valore più alto, non la somma. Si parte dai valori Intervals (solo bici) del giorno prima della finestra.
 - **Prontezza** (`summary/Readiness.kt`): media pesata di componenti 0-100 (sonno stanotte 20%, sonno 3 notti 10%, HRV vs media 25%, FC riposo vs media 15%, carico ATL/CTL **del carico unico** 20%, forza ieri/l'altro ieri 10%); i componenti senza dati si escludono e il peso si ridistribuisce; servono almeno 2 componenti. Fasce come Garmin (95/75/50/25). Lo storico dei 14 giorni usa per ogni giorno le medie dei 14 giorni precedenti (per questo si leggono 28 giorni di recupero). Non è il Training Readiness di Garmin, che non è leggibile.

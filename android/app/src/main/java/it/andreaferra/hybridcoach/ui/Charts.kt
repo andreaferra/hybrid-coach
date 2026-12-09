@@ -115,3 +115,74 @@ fun LegendDot(text: String, color: Color) {
         Text("  $text", style = MaterialTheme.typography.labelSmall, color = HcColors.Muted)
     }
 }
+
+/** Barre impilate: per ogni etichetta, valori nell'ordine dei colori (dal basso verso l'alto). */
+@Composable
+fun StackedBarChart(bars: List<Pair<String, List<Double>>>, colors: List<Color>, modifier: Modifier = Modifier, height: Dp = 120.dp) {
+    if (bars.isEmpty()) return
+    val maxV = bars.maxOf { it.second.sum() }.coerceAtLeast(1.0)
+    val measurer = rememberTextMeasurer()
+    val label = TextStyle(fontSize = 9.sp, color = HcColors.Muted)
+    Canvas(modifier.fillMaxWidth().height(height)) {
+        val bottom = 14.dp.toPx()
+        val h = size.height - bottom
+        val slot = size.width / bars.size
+        val barW = slot * 0.6f
+        bars.forEachIndexed { i, (name, values) ->
+            val x = i * slot + (slot - barW) / 2
+            drawRoundRect(HcColors.Tile, Offset(x, 0f), Size(barW, h), CornerRadius(4.dp.toPx()))
+            var top = h
+            values.forEachIndexed { j, v ->
+                val bh = (h * (v / maxV)).toFloat()
+                if (bh > 0) drawRect(colors[j % colors.size], Offset(x, top - bh), Size(barW, bh))
+                top -= bh
+            }
+            val m = measurer.measure(name, label)
+            drawText(m, topLeft = Offset(i * slot + (slot - m.size.width) / 2, h + 1.dp.toPx()))
+        }
+    }
+}
+
+/**
+ * Ipnogramma: le fasi del sonno nel tempo, una riga per livello (sveglio in alto, profondo in basso),
+ * come nell'app Garmin. [levels]: per ogni fase (tipo) la riga (0 = in alto) e il colore.
+ */
+@Composable
+fun Hypnogram(
+    startMs: Long,
+    endMs: Long,
+    stages: List<Triple<Long, Long, Int>>,
+    levels: Map<Int, Pair<Int, Color>>,
+    rowLabels: List<String>,
+    modifier: Modifier = Modifier,
+    height: Dp = 130.dp,
+) {
+    if (endMs <= startMs || stages.isEmpty()) return
+    val measurer = rememberTextMeasurer()
+    val label = TextStyle(fontSize = 9.sp, color = HcColors.Muted)
+    val timeFmt = DateTimeFormatter.ofPattern("HH:mm")
+    Canvas(modifier.fillMaxWidth().height(height)) {
+        val left = 52.dp.toPx()
+        val bottom = 14.dp.toPx()
+        val w = size.width - left
+        val rows = rowLabels.size
+        val rowH = (size.height - bottom) / rows
+        fun x(ms: Long) = left + w * (ms - startMs) / (endMs - startMs).toFloat()
+        rowLabels.forEachIndexed { r, text ->
+            val m = measurer.measure(text, label)
+            drawText(m, topLeft = Offset(0f, r * rowH + (rowH - m.size.height) / 2))
+            drawLine(HcColors.Border, Offset(left, (r + 1) * rowH), Offset(size.width, (r + 1) * rowH), strokeWidth = 1f)
+        }
+        stages.forEach { (s, e, type) ->
+            val (row, color) = levels[type] ?: return@forEach
+            val x0 = x(s.coerceAtLeast(startMs))
+            val x1 = x(e.coerceAtMost(endMs)).coerceAtLeast(x0 + 1f)
+            drawRoundRect(color, Offset(x0, row * rowH + rowH * 0.15f), Size(x1 - x0, rowH * 0.7f), CornerRadius(2.dp.toPx()))
+        }
+        val zone = java.time.ZoneId.systemDefault()
+        listOf(startMs, endMs).forEach { t ->
+            val m = measurer.measure(java.time.Instant.ofEpochMilli(t).atZone(zone).format(timeFmt), label)
+            drawText(m, topLeft = Offset((x(t) - m.size.width / 2).coerceIn(left, size.width - m.size.width), size.height - bottom + 1.dp.toPx()))
+        }
+    }
+}

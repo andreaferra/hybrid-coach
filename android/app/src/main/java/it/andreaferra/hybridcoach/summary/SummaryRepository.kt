@@ -13,6 +13,7 @@ import it.andreaferra.hybridcoach.data.SettingsStore
 import it.andreaferra.hybridcoach.health.DailyRecovery
 import it.andreaferra.hybridcoach.health.HealthRepository
 import it.andreaferra.hybridcoach.health.HealthWorkout
+import it.andreaferra.hybridcoach.health.SleepNight
 import it.andreaferra.hybridcoach.hevy.HevyClient
 import it.andreaferra.hybridcoach.hevy.HevyWorkout
 import it.andreaferra.hybridcoach.hevy.averageRpe
@@ -21,6 +22,7 @@ import it.andreaferra.hybridcoach.hevy.parseInstant
 import it.andreaferra.hybridcoach.hevy.summaryLine
 import it.andreaferra.hybridcoach.intervals.IntervalsActivity
 import it.andreaferra.hybridcoach.intervals.IntervalsClient
+import it.andreaferra.hybridcoach.intervals.zoneSeconds
 import it.andreaferra.hybridcoach.mywhoosh.MyWhooshActivity
 import it.andreaferra.hybridcoach.mywhoosh.MyWhooshClient
 import it.andreaferra.hybridcoach.mywhoosh.MyWhooshSessionExpired
@@ -66,6 +68,10 @@ data class Summary(
     val weeklyTotalLoad: Int = 0,
     /** Peso per giorno (kg), ultime 8 settimane, dal più vecchio. */
     val weight: List<WeightPoint> = emptyList(),
+    /** Tempo negli sport aerobici diviso in aerobica bassa/alta e anaerobica, ultime 4 settimane (dalla più vecchia). */
+    val zoneWeeks: List<ZoneWeek> = emptyList(),
+    /** La notte appena passata con le fasi del sonno (per il grafico). */
+    val lastNight: SleepNight? = null,
 )
 
 @Serializable
@@ -201,7 +207,10 @@ class SummaryRepository(
             intervalsActs.mapNotNull { it.toItem() } +
                 mwActs.map { it.toItem() } +
                 hevyWorkouts.mapNotNull { it.toItem() } +
-                hcWorkouts.map { it.toItem() } +
+                hcWorkouts.map { w ->
+                    val maxHr = s.maxHr ?: intervalsActs.firstNotNullOfOrNull { it.athleteMaxHr }
+                    w.toItem().copy(zones = maxHr?.let { splitFromHrSamples(w.hrSamples, it) })
+                } +
                 manual.map { m ->
                     val date = LocalDate.ofEpochDay(m.epochDay)
                     ActivityItem(
@@ -214,6 +223,7 @@ class SummaryRepository(
                         distanceM = m.distanceKm?.let { it * 1000 },
                         load = m.rpe?.let { estimatedLoad(m.durationMin, it) },
                         loadEstimated = true,
+                        rpe = m.rpe,
                     )
                 }
         )
@@ -228,6 +238,7 @@ class SummaryRepository(
                 hrvMs = w?.hrv ?: hc?.hrvMs,
                 restingHr = hc?.restingHr ?: w?.restingHR?.toLong(),
                 sleepHours = hc?.sleepHours ?: w?.sleepSecs?.let { it / 3600.0 },
+                sleepStages = hc?.sleepStages,
             )
         }
         val recoveryAllByDay = recoveryAll.associateBy { it.date }
@@ -247,7 +258,8 @@ class SummaryRepository(
             maxHr = s.maxHr,
             restHr = recoveryAll.mapNotNull { it.restingHr }.takeIf { it.isNotEmpty() }?.average()?.roundToInt(),
         )
-        val activitiesWithLoad = allActivities.map { withComputedLoad(it, profile) }
+        // Carico e zone di intensità di ogni attività (zone stimate dove la fonte non le fornisce)
+        val activitiesWithLoad = allActivities.map { withZones(withComputedLoad(it, profile), s.maxHr, s.ftpW) }
         if (activitiesWithLoad.any { it.kind.endurance && it.kind != ActivityKind.RIDE && it.avgHr != null && it.loadBasis != LoadBasis.HR }) {
             warnings += "Imposta la FC massima nel Profilo atleta per calcolare il carico di corsa, nuoto e camminata"
         }
@@ -330,6 +342,11 @@ class SummaryRepository(
                 .sumOf { dailyLoadsCache[it.date]?.strength ?: 0.0 }.roundToInt(),
             weeklyTotalLoad = loadAll.filter { !it.date.isBefore(lastWeek) }.sumOf { it.load }.roundToInt(),
             weight = weight,
+            zoneWeeks = zoneWeeks(
+                activitiesWithLoad.filter { it.kind.endurance }.mapNotNull { a -> a.zones?.let { a.date to it } },
+                today,
+            ),
+            lastNight = runCatching { health.lastNight(granted) }.getOrNull(),
         )
     }
 
@@ -355,6 +372,9 @@ class SummaryRepository(
             ftpW = ftp,
             athleteMaxHr = athleteMaxHr,
             athleteRestHr = restingHr,
+            // Bici: zone di potenza se ci sono, altrimenti di FC; altri sport solo FC
+            zones = (if (intervalsKind(type) == ActivityKind.RIDE) splitFromZoneSeconds(zoneSeconds(powerZoneTimes)) else null)
+                ?: splitFromZoneSeconds(zoneSeconds(hrZoneTimes)),
         )
     }
 

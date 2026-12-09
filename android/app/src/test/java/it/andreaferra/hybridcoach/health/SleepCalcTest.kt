@@ -47,3 +47,21 @@ class SleepCalcTest {
         assertNull(asleepHoursForDay(emptyList()))
     }
 }
+
+class SleepStagesTest {
+    private val min = 60_000L
+    private fun stage(fromMin: Long, toMin: Long, type: Int) = SleepStage(fromMin * min, toMin * min, type)
+
+    @org.junit.Test
+    fun `minuti per fase e notte principale`() {
+        val notte = SleepSession(
+            0, 480 * min,
+            listOf(stage(0, 20, StageType.AWAKE_IN_BED), stage(20, 200, StageType.LIGHT), stage(200, 320, StageType.DEEP), stage(320, 480, StageType.REM)),
+            "garmin",
+        )
+        val pisolino = SleepSession(900 * min, 930 * min, emptyList(), "garmin")
+        org.junit.Assert.assertEquals(StageMinutes(deep = 120, light = 180, rem = 160, awake = 20), stageMinutes(notte))
+        org.junit.Assert.assertEquals(StageMinutes(deep = 120, light = 180, rem = 160, awake = 20, other = 30), stageMinutesForDay(listOf(notte, pisolino)))
+        org.junit.Assert.assertEquals(480 * min, mainNight(listOf(pisolino, notte))!!.endMs)
+    }
+}

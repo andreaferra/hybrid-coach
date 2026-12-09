@@ -32,6 +32,8 @@ data class DailyRecovery(
     val hrvMs: Double?,
     val restingHr: Long?,
     val sleepHours: Double?,
+    /** Minuti per fase del sonno della notte (profondo, leggero, REM, sveglio). */
+    val sleepStages: StageMinutes? = null,
 )
 
 data class HealthWorkout(
@@ -45,6 +47,8 @@ data class HealthWorkout(
     val source: String,
     /** FC media durante la seduta (campioni HeartRateRecord nell'intervallo); null senza permesso o dati. */
     val avgHr: Int? = null,
+    /** Campioni di FC della seduta: (secondi dall'inizio, bpm). Servono a calcolare il tempo per zona. */
+    val hrSamples: List<Pair<Long, Int>> = emptyList(),
 )
 
 /** Riga della diagnostica: quanti record di un tipo ci sono e da quali app arrivano. */
@@ -112,16 +116,18 @@ class HealthRepository(private val context: Context) {
         } else emptyMap()
 
         // Il sonno si attribuisce al giorno in cui ci si sveglia
-        val sleep = if (granted.canRead(SleepSessionRecord::class)) {
-            // Tempo effettivamente dormito (fasi di sonno), non il tempo passato a letto: vedi SleepCalc
+        // Sessioni di sonno per giorno del risveglio
+        val sleepByDay = if (granted.canRead(SleepSessionRecord::class)) {
             read(SleepSessionRecord::class, start.minus(Duration.ofHours(12)), end)
                 .groupBy { it.endTime.atZone(zone).toLocalDate() }
-                .mapValues { (_, v) -> asleepHoursForDay(v.map { it.toSleepSession() }) ?: 0.0 }
+                .mapValues { (_, v) -> v.map { it.toSleepSession() } }
         } else emptyMap()
+        // Tempo effettivamente dormito (fasi di sonno), non il tempo passato a letto: vedi SleepCalc
+        val sleep = sleepByDay.mapValues { (_, v) -> asleepHoursForDay(v) ?: 0.0 }
 
         return (0 until days).map { offset ->
             val d = LocalDate.now(zone).minusDays(offset.toLong())
-            DailyRecovery(d, hrv[d], rhr[d], sleep[d])
+            DailyRecovery(d, hrv[d], rhr[d], sleep[d], sleepByDay[d]?.let { stageMinutesForDay(it) })
         }.reversed()
     }
 
@@ -133,6 +139,18 @@ class HealthRepository(private val context: Context) {
         return read(WeightRecord::class, start, Instant.now())
             .groupBy { it.time.atZone(zone).toLocalDate() }
             .mapValues { (_, v) -> v.maxBy { it.time }.weight.inKilograms }
+    }
+
+    /** La notte appena passata (sonno che finisce oggi), con le fasi, per il grafico. */
+    suspend fun lastNight(granted: Set<String>): SleepNight? {
+        if (!granted.canRead(SleepSessionRecord::class)) return null
+        val zone = ZoneId.systemDefault()
+        val todayStart = LocalDate.now(zone).atStartOfDay(zone).toInstant()
+        return mainNight(
+            read(SleepSessionRecord::class, todayStart.minus(Duration.ofHours(14)), Instant.now())
+                .filter { it.endTime.atZone(zone).toLocalDate() == LocalDate.now(zone) }
+                .map { it.toSleepSession() }
+        )
     }
 
     suspend fun workouts(days: Int, granted: Set<String>): List<HealthWorkout> {
@@ -155,6 +173,7 @@ class HealthRepository(private val context: Context) {
                 durationMin = Duration.between(it.startTime, it.endTime).toMinutes(),
                 source = it.metadata.dataOrigin.packageName,
                 avgHr = inSession.takeIf { l -> l.isNotEmpty() }?.map { s -> s.beatsPerMinute }?.average()?.toInt(),
+                hrSamples = inSession.map { s -> Duration.between(it.startTime, s.time).seconds to s.beatsPerMinute.toInt() },
             )
         }
     }
