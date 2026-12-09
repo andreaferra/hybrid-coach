@@ -197,8 +197,10 @@ object Help {
     )
     val SLEEP = HelpText(
         "Ore di sonno",
-        "Durata del sonno registrata dall'orologio. Il sonno conta nel giorno in cui ti svegli: quello di " +
-            "stanotte appartiene a oggi.",
+        "Tempo effettivamente dormito: somma delle fasi di sonno (leggero, profondo, REM) registrate dall'orologio, " +
+            "senza i momenti in cui eri sveglio a letto. Se l'orologio non registra le fasi, si usa la durata della sessione.\n\n" +
+            "Il sonno conta nel giorno in cui ti svegli: quello di stanotte appartiene a oggi. I pisolini si sommano; " +
+            "se due app registrano lo stesso sonno, si tiene una sola delle due.",
     )
 
     // ── Oggi: legenda delle attività ──

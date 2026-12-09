@@ -113,9 +113,10 @@ class HealthRepository(private val context: Context) {
 
         // Il sonno si attribuisce al giorno in cui ci si sveglia
         val sleep = if (granted.canRead(SleepSessionRecord::class)) {
+            // Tempo effettivamente dormito (fasi di sonno), non il tempo passato a letto: vedi SleepCalc
             read(SleepSessionRecord::class, start.minus(Duration.ofHours(12)), end)
                 .groupBy { it.endTime.atZone(zone).toLocalDate() }
-                .mapValues { (_, v) -> v.sumOf { Duration.between(it.startTime, it.endTime).toMinutes() } / 60.0 }
+                .mapValues { (_, v) -> asleepHoursForDay(v.map { it.toSleepSession() }) ?: 0.0 }
         } else emptyMap()
 
         return (0 until days).map { offset ->
@@ -185,6 +186,13 @@ class HealthRepository(private val context: Context) {
         WeightRecord::class -> read(WeightRecord::class, start, end)
         else -> emptyList()
     }
+
+    private fun SleepSessionRecord.toSleepSession() = SleepSession(
+        startMs = startTime.toEpochMilli(),
+        endMs = endTime.toEpochMilli(),
+        stages = stages.map { SleepStage(it.startTime.toEpochMilli(), it.endTime.toEpochMilli(), it.stage) },
+        source = metadata.dataOrigin.packageName,
+    )
 
     private suspend fun <T : Record> read(type: KClass<T>, start: Instant, end: Instant): List<T> {
         val out = mutableListOf<T>()

@@ -1,0 +1,55 @@
+package it.andreaferra.hybridcoach.health
+
+/*
+ * Calcolo del tempo effettivamente dormito. Funzioni pure (niente Android): testate in SleepCalcTest.
+ *
+ * Una sessione di sonno di Health Connect va da quando ti metti a letto a quando ti alzi.
+ * Il tempo dormito è la somma delle fasi di sonno (leggero, profondo, REM, "dormendo"),
+ * esclusi i momenti da sveglio, fuori dal letto o sveglio a letto.
+ */
+
+/** Una fase dentro la sessione: inizio e fine in millisecondi, tipo come in SleepSessionRecord.STAGE_TYPE_*. */
+data class SleepStage(val startMs: Long, val endMs: Long, val type: Int)
+
+/** Una sessione di sonno con le sue fasi e l'app che l'ha scritta. */
+data class SleepSession(val startMs: Long, val endMs: Long, val stages: List<SleepStage>, val source: String)
+
+/** Valori di SleepSessionRecord.STAGE_TYPE_*: copiati qui per non dipendere da Android nei test. */
+object StageType {
+    const val UNKNOWN = 0
+    const val AWAKE = 1
+    const val SLEEPING = 2
+    const val OUT_OF_BED = 3
+    const val LIGHT = 4
+    const val DEEP = 5
+    const val REM = 6
+    const val AWAKE_IN_BED = 7
+}
+
+private val ASLEEP = setOf(StageType.SLEEPING, StageType.LIGHT, StageType.DEEP, StageType.REM)
+private val AWAKE = setOf(StageType.AWAKE, StageType.OUT_OF_BED, StageType.AWAKE_IN_BED)
+
+/**
+ * Minuti dormiti in una sessione.
+ * - Con le fasi: somma delle fasi di sonno. Le fasi "sconosciute" contano come sonno solo se
+ *   non ci sono altre informazioni (alcune app scrivono solo quelle).
+ * - Senza fasi: durata della sessione (non c'è modo di sapere quanto sei stato sveglio).
+ */
+fun asleepMinutes(session: SleepSession): Long {
+    val stages = session.stages.filter { it.endMs > it.startMs }
+    if (stages.isEmpty()) return (session.endMs - session.startMs) / 60_000
+    val asleep = stages.filter { it.type in ASLEEP }.sumOf { it.endMs - it.startMs }
+    val known = stages.any { it.type in ASLEEP || it.type in AWAKE }
+    val unknown = if (known) 0L else stages.filter { it.type == StageType.UNKNOWN }.sumOf { it.endMs - it.startMs }
+    return (asleep + unknown) / 60_000
+}
+
+/**
+ * Ore dormite in un giorno da tutte le sessioni che finiscono quel giorno.
+ * Se più app scrivono lo stesso sonno (es. Garmin e Samsung Health), non si sommano:
+ * si sommano le sessioni di ogni app (sonno notturno + pisolini) e si tiene l'app con il totale più alto.
+ */
+fun asleepHoursForDay(sessions: List<SleepSession>): Double? {
+    if (sessions.isEmpty()) return null
+    return sessions.groupBy { it.source }.values.maxOf { perApp -> perApp.sumOf { asleepMinutes(it) } } / 60.0
+}

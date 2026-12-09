@@ -42,7 +42,8 @@ Tutto il codice è in `android/app/src/main/java/it/andreaferra/hybridcoach/`:
 | `mywhoosh/MyWhooshClient.kt`, `MyWhooshParser.kt` | Login e elenco attività MyWhoosh, portati da `andreaferra/mywhoosh2garmin`; parser tollerante testato |
 | `summary/Activities.kt` | Modello unico `ActivityItem` (fonte, tipo, ora, metriche) e `mergeActivities` per unire tutte le fonti senza doppioni |
 | `summary/Load.kt` | Carico su scala unica tipo TSS: `powerLoad` (bici), `hrLoad` (hrTSS da TRIMP), `withComputedLoad`; testato in `LoadTest` |
-| `health/HealthRepository.kt` | Permessi e letture Health Connect, con paginazione; legge ogni tipo solo se il suo permesso è concesso; `diagnostics()` per la verifica fonti; aggrega per giorno (HRV media, FC riposo minima, sonno attribuito al giorno del risveglio) |
+| `health/SleepCalc.kt` | Tempo dormito dalle fasi di sonno (esclusi i momenti da sveglio), senza sommare lo stesso sonno scritto da più app; testato in `SleepCalcTest` |
+| `health/HealthRepository.kt` | Permessi e letture Health Connect, con paginazione; legge ogni tipo solo se il suo permesso è concesso; `diagnostics()` per la verifica fonti; aggrega per giorno (HRV media, FC riposo minima, sonno = tempo dormito attribuito al giorno del risveglio) |
 | `intervals/IntervalsClient.kt` | `GET .../activities` e `GET .../wellness` (HRV Garmin, sonno, FC riposo, fatica `atl` e forma `ctl`), Basic auth con utente `API_KEY` |
 | `summary/Load.kt` | Prima parte: carico di ogni attività su scala unica (`withComputedLoad`: potenza, cardio, RPE, fonte; testato in `LoadTest`). Seconda parte: carico totale giornaliero `dailyLoads` (aerobico + forza) e `loadSeries` (ATL 7 gg, CTL 42 gg, TSB); testato in `DailyLoadTest` |
 | `summary/GymProgress.kt` | 1RM stimato (Epley), progressi per esercizio, volume settimanale; testato in `GymProgressTest` |
