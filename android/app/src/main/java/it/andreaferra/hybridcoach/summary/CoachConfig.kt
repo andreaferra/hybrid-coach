@@ -83,18 +83,84 @@ object CoachConfig {
     object Readiness {
         const val W_SLEEP_NIGHT = 0.20
         const val W_SLEEP_3 = 0.10
-        const val W_HRV = 0.25
-        const val W_RHR = 0.15
-        const val W_LOAD = 0.20
-        const val W_STRENGTH = 0.10
+        const val W_HRV = 0.20
+        const val W_RHR = 0.10
+        const val W_TREND = 0.10
+        const val W_LOAD = 0.15
+        const val W_STRENGTH = 0.15
         /** Componenti minimi con dati per dare un punteggio. */
         const val MIN_COMPONENTS = 2
-        /** Giorni minimi di storico per confrontare HRV e FC a riposo con la media. */
-        const val MIN_HISTORY = 4
-        /** Sonno: ore per punteggio 0 e 100. */
-        const val SLEEP_ZERO_H = 5.0
-        const val SLEEP_FULL_H = 8.0
+
+        /** Baseline personale di HRV e FC a riposo: giorni precedenti a oggi. */
+        const val BASELINE_DAYS = 60
+        /** Valori minimi nella baseline per fidarsi di media e deviazione standard. */
+        const val MIN_BASELINE_VALUES = 14
+        /** Finestra "recente" (giorni, oggi compreso) e valori minimi richiesti. */
+        const val RECENT_DAYS = 7
+        const val MIN_RECENT_VALUES = 3
+        /** Trend: la finestra recente si confronta con questi giorni subito prima. */
+        const val TREND_PREVIOUS_DAYS = 28
+        const val MIN_TREND_PREVIOUS_VALUES = 10
+        /** Deviazione standard minima (evita punteggi estremi con dati molto regolari): ln(rMSSD) e bpm. */
+        const val MIN_SD_LN_HRV = 0.03
+        const val MIN_SD_RHR = 1.0
+        /**
+         * Da deviazioni standard (z) a punteggio: alla baseline 75, ±0,5 DS = variazione normale,
+         * −1 DS = 40 (recupero incompleto), −2 DS o peggio = 10. Per la FC a riposo si usa −z.
+         */
+        val Z_SCORE_POINTS = listOf(-2.0 to 10.0, -1.0 to 40.0, -0.5 to 60.0, 0.0 to 75.0, 0.5 to 85.0, 1.0 to 95.0, 2.0 to 100.0)
+        /** Trend (media 7 gg − media 28 precedenti, in DS della baseline): un calo progressivo pesa anche se oggi è normale. */
+        val TREND_POINTS = listOf(-1.5 to 10.0, -1.0 to 30.0, -0.5 to 55.0, 0.0 to 80.0, 0.5 to 95.0, 1.0 to 100.0)
+        /** Regola di blocco: HRV sotto e FC sopra la baseline di almeno queste DS → prontezza al massimo [BLOCK_MAX_SCORE]. */
+        const val BLOCK_SD = 1.0
+        const val BLOCK_MAX_SCORE = 55
+
+        /** Carico: rapporto fatica/forma (ATL/CTL) → punteggio. Fino a 0,8 fresco, oltre 1,5 sovraccarico. */
+        val LOAD_RATIO_POINTS = listOf(0.8 to 100.0, 1.0 to 80.0, 1.3 to 40.0, 1.5 to 10.0)
         /** Forma minima (CTL) perché il rapporto ATL/CTL abbia senso. */
         const val MIN_CTL = 5.0
+        /**
+         * Disaccordo carico/fisiologia: carico "fresco" (≥ 70) ma HRV/FC/trend sotto 50 → avviso e il
+         * componente Carico non può superare la fisiologia di più di [LOAD_PHYSIO_MAX_GAP] punti.
+         */
+        const val LOAD_FRESH = 70.0
+        const val PHYSIO_POOR = 50.0
+        const val LOAD_PHYSIO_MAX_GAP = 20.0
+        /** Il contrario (carico pesante, fisiologia buona) si segnala soltanto. */
+        const val LOAD_HEAVY = 40.0
+        const val PHYSIO_GOOD = 75.0
+
+        /** Forza: penalità per giorni consecutivi di palestra fino a ieri (0, 1, 2, 3+ giorni). */
+        val STRENGTH_STREAK_PENALTY = listOf(0.0 to 0.0, 1.0 to 15.0, 2.0 to 30.0, 3.0 to 50.0)
+        /**
+         * Forza: penalità per il carico recente = 30 × (carico di ieri + ½ dell'altro ieri) / seduta di riferimento
+         * (60' a RPE 7), al massimo 40. Una seduta standard ieri: 15 + 30 → componente 55.
+         */
+        const val STRENGTH_LOAD_PENALTY = 30.0
+        const val STRENGTH_LOAD_PENALTY_MAX = 40.0
+        const val STRENGTH_DAY_BEFORE_FACTOR = 0.5
+        val STRENGTH_REFERENCE_LOAD get() = 60 * 7 * Gym.SRPE_K
+    }
+
+    /** Sonno: componente composito, vedi Readiness.kt. */
+    object Sleep {
+        /** Bisogno di sonno di default (ore), modificabile nel Profilo atleta. */
+        const val DEFAULT_NEED_H = 7.5
+        /** Pesi dei sotto-punteggi (si ridistribuiscono se le fasi mancano). */
+        const val W_DURATION = 0.50
+        const val W_DEEP = 0.20
+        const val W_REM = 0.15
+        const val W_EFFICIENCY = 0.15
+        /** Durata rispetto al bisogno (ore dormite / bisogno) → punteggio. */
+        val DURATION_POINTS = listOf(0.6 to 0.0, 0.8 to 50.0, 0.9 to 75.0, 1.0 to 100.0)
+        /** Minuti di sonno profondo → punteggio: penalità forte sotto i 40'. */
+        val DEEP_POINTS = listOf(0.0 to 0.0, 20.0 to 15.0, 30.0 to 35.0, 40.0 to 70.0, 60.0 to 90.0, 80.0 to 100.0)
+        /** Sotto [DEEP_CAP_BELOW_MIN] minuti di profondo il punteggio del sonno non supera [DEEP_CAP_SCORE]. */
+        const val DEEP_CAP_BELOW_MIN = 40
+        const val DEEP_CAP_SCORE = 70.0
+        /** REM in frazione del tempo dormito → punteggio (normale 20-25%). */
+        val REM_POINTS = listOf(0.10 to 30.0, 0.15 to 60.0, 0.20 to 85.0, 0.25 to 100.0)
+        /** Efficienza = dormito / (dormito + sveglio) → punteggio. */
+        val EFFICIENCY_POINTS = listOf(0.75 to 20.0, 0.85 to 70.0, 0.90 to 90.0, 0.95 to 100.0)
     }
 }

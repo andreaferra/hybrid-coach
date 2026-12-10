@@ -125,6 +125,12 @@ object Help {
             "e moltiplica la potenza media per 0,95.\n\n" +
             "Valori accettati: 50-600 W. Aggiornala dopo ogni test: con una FTP troppo bassa il carico risulta gonfiato.",
     )
+    val SLEEP_NEED = HelpText(
+        "Bisogno di sonno",
+        "Quante ore di sonno effettivo ti servono per sentirti riposato (di solito 7-9). La prontezza confronta il " +
+            "sonno di ogni notte con questo valore: al bisogno o oltre il punteggio della durata è pieno, all'80% vale metà.\n\n" +
+            "Vuoto = 7,5 ore. Valori accettati: 5-11 ore, con la virgola (es. 7,5).",
+    )
     val MAX_HR = HelpText(
         "FC massima (bpm)",
         "La frequenza cardiaca più alta che hai registrato in uno sforzo massimale (es. fine di una salita a tutta, " +

@@ -108,6 +108,9 @@ fun ReadinessCard(r: Readiness, history: List<ReadinessPoint>) {
                 }
             }
 
+            // Regole applicate e incoerenze (blocco, carico in disaccordo con HRV/FC): in arancione, come gli avvisi
+            r.notes.forEach { n -> Text("⚠ $n", style = MaterialTheme.typography.bodySmall, color = HcColors.Warning) }
+
             if (history.count { it.score != null } >= 2) {
                 Text("Ultimi ${history.size} giorni", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp))
                 ReadinessChart(history)
@@ -152,12 +155,17 @@ private fun ReadinessInfoDialog(r: Readiness, onDismiss: () -> Unit) {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Ogni componente vale da 0 a 100. Il punteggio è la loro media pesata: se un dato manca, il suo peso passa agli altri.")
                 listOf(
-                    "Sonno stanotte (20%)" to "5 ore o meno = 0, 8 ore o più = 100.",
-                    "Sonno 3 notti (10%)" to "Stessa scala sulla media delle ultime 3 notti: misura il debito di sonno.",
-                    "HRV (25%)" to "Confronto con la tua media dei 14 giorni precedenti. Alla media 75; sopra sale fino a 100; molto sotto scende verso 0 (sistema nervoso sotto stress).",
-                    "FC a riposo (15%)" to "Alla tua media 85; ogni battito in più toglie 10 punti, ogni battito in meno ne aggiunge 5.",
-                    "Carico (20%)" to "Fatica (ultimi ~7 giorni) divisa per forma (ultimi ~42) da Intervals.icu. Fino a 0,8 = fresco (100); 1,0 = 80; 1,3 = 40; oltre 1,5 = sovraccarico (10).",
-                    "Forza (10%)" to "Palestra ieri −50, l'altro ieri −25: il lavoro di forza affatica anche se non pesa sul carico bici.",
+                    "Sonno stanotte (20%)" to "Durata rispetto al tuo bisogno (Profilo atleta, 7,5 h di default) 50%, sonno profondo 20% " +
+                        "(sotto i 40' il punteggio non supera 70), REM 15%, efficienza 15%. Fasi o REM mancanti non contano come zero: si usa solo ciò che c'è.",
+                    "Sonno 3 notti (10%)" to "Media dei punteggi delle ultime 3 notti: misura il debito di sonno.",
+                    "HRV (20%)" to "Media degli ultimi 7 giorni di ln(rMSSD) confrontata con la tua baseline di 60 giorni, in deviazioni standard (DS). " +
+                        "Alla baseline 75; −1 DS = 40; −2 DS = 10; +1 DS = 95.",
+                    "FC a riposo (10%)" to "Come l'HRV ma al contrario: una FC media dei 7 giorni sopra la baseline abbassa il punteggio.",
+                    "Trend (10%)" to "HRV e FC degli ultimi 7 giorni contro i 28 precedenti: un calo progressivo dell'HRV (o una FC che sale) pesa anche se oggi il valore è nella norma.",
+                    "Carico (15%)" to "Fatica (~7 giorni) divisa per forma (~42) del carico totale. Fino a 0,8 = fresco (100); 1,0 = 80; 1,3 = 40; oltre 1,5 = 10. " +
+                        "Se il carico dice \"fresco\" ma HRV/FC dicono il contrario, il componente si abbassa e compare un avviso.",
+                    "Forza (15%)" to "Giorni di palestra consecutivi fino a ieri (1 = −15, 2 = −30, 3 o più = −50) e carico delle ultime sedute " +
+                        "(un'ora a RPE 7 ieri = −30, l'altro ieri vale la metà).",
                 ).forEach { (title, body) ->
                     val comp = r.components.firstOrNull { title.startsWith(it.name) }
                     Column {
@@ -165,6 +173,11 @@ private fun ReadinessInfoDialog(r: Readiness, onDismiss: () -> Unit) {
                         Text(body, style = MaterialTheme.typography.bodySmall)
                     }
                 }
+                Text(
+                    "Regola di blocco: se l'HRV è sotto la tua norma di oltre 1 DS e la FC a riposo sopra di oltre 1 DS, " +
+                        "la prontezza non supera 55, qualunque sia il carico.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
                 Text("Fasce", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
                 BandsLegend()
                 Text(

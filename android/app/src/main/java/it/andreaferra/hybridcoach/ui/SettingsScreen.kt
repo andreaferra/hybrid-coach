@@ -50,6 +50,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import it.andreaferra.hybridcoach.BuildConfig
 import it.andreaferra.hybridcoach.update.RELEASES_PAGE
 import java.time.LocalDate
+import java.util.Locale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -91,6 +92,7 @@ fun SettingsScreen(vm: SettingsViewModel, exportVm: ExportViewModel) {
     var hevyKey by rememberSaveable { mutableStateOf("") } // vuota: la chiave salvata non si mostra mai
     var ftp by rememberSaveable { mutableStateOf("") }
     var maxHr by rememberSaveable { mutableStateOf("") }
+    var sleepNeed by rememberSaveable { mutableStateOf("") }
     var profileLoaded by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(saved) {
@@ -98,8 +100,9 @@ fun SettingsScreen(vm: SettingsViewModel, exportVm: ExportViewModel) {
             athleteId = saved.intervalsAthleteId; goal = saved.goal; mwEmail = saved.myWhooshEmail
             loaded = true
         }
-        if (!profileLoaded && (saved.ftpW != null || saved.maxHr != null)) {
+        if (!profileLoaded && (saved.ftpW != null || saved.maxHr != null || saved.sleepNeedH != null)) {
             ftp = saved.ftpW?.toString().orEmpty(); maxHr = saved.maxHr?.toString().orEmpty()
+            sleepNeed = saved.sleepNeedH?.let { "%.1f".format(Locale.ITALIAN, it).removeSuffix(",0") }.orEmpty()
             profileLoaded = true
         }
     }
@@ -280,7 +283,13 @@ fun SettingsScreen(vm: SettingsViewModel, exportVm: ExportViewModel) {
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.weight(1f),
                 )
             }
-            Button(onClick = { vm.saveProfile(ftp, maxHr); confirm("Profilo atleta salvato ✓") }) { Text("Salva") }
+            OutlinedTextField(
+                sleepNeed, { sleepNeed = it.filter { c -> c.isDigit() || c == ',' || c == '.' }.take(4) },
+                label = { Text("Bisogno di sonno (ore, vuoto = 7,5)") }, singleLine = true,
+                trailingIcon = { InfoButton(Help.SLEEP_NEED) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(),
+            )
+            Button(onClick = { vm.saveProfile(ftp, maxHr, sleepNeed); confirm("Profilo atleta salvato ✓") }) { Text("Salva") }
         }
 
         // ── Export per AI (usa l'obiettivo salvato) ──

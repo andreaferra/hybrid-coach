@@ -97,8 +97,8 @@ class SummaryRepository(
         val today = LocalDate.now()
         val from = today.minusDays(days.toLong() - 1)
         // Per lo storico della prontezza servono dati da prima del periodo mostrato:
-        // 14 giorni in più per le medie di HRV/FC, 2 giorni in più per la palestra di "ieri"
-        val baselineDays = days + 14
+        // ogni giorno confronta HRV/FC con la baseline dei 60 giorni precedenti (vedi Readiness.kt)
+        val baselineDays = days + CoachConfig.Readiness.BASELINE_DAYS
         // Il carico (fatica/forma) ha bisogno di più storia: 8 settimane di attività e palestra
         val loadDays = 56
         val activitiesFrom = today.minusDays(loadDays.toLong() - 1)
@@ -115,7 +115,8 @@ class SummaryRepository(
                 .getOrDefault(emptyList())
         } else emptyList()
         val wellness = if (useIntervals) {
-            runCatching { intervals.wellness(s.intervalsAthleteId, s.intervalsApiKey, activitiesFrom.minusDays(1), today) }
+            val wellnessFrom = minOf(activitiesFrom.minusDays(1), today.minusDays(baselineDays.toLong() - 1))
+            runCatching { intervals.wellness(s.intervalsAthleteId, s.intervalsApiKey, wellnessFrom, today) }
                 .onFailure { warnings += "Intervals.icu benessere: ${it.message}" }
                 .getOrDefault(emptyList())
         } else emptyList()
@@ -264,24 +265,28 @@ class SummaryRepository(
 
         // Giorni con forza: palestra registrata nell'app o seduta di forza da qualsiasi fonte
         val strengthDays = (gymByDay.keys + hevyLinesByDay.keys + activitiesWithLoad.filter { it.kind == ActivityKind.STRENGTH }.map { it.date }).toSet()
+        val sleepNeed = s.sleepNeedH ?: CoachConfig.Sleep.DEFAULT_NEED_H
 
-        // Prontezza di un giorno: medie personali sui 14 giorni precedenti, come per oggi
+        fun sleepNight(d: LocalDate) = recoveryAllByDay[d]?.sleepHours?.let { SleepNightInput(it, recoveryAllByDay[d]?.sleepStages) }
+
+        // Prontezza di un giorno: baseline e trend calcolati sui giorni precedenti, come per oggi
         fun readinessFor(d: LocalDate): Readiness? {
-            val rec = recoveryAllByDay[d]
-            val past = recoveryAll.filter { it.date.isBefore(d) && !it.date.isBefore(d.minusDays(14)) }
-            val l = loadByDay[d]
+            val window = (CoachConfig.Readiness.BASELINE_DAYS.toLong() downTo 0L).map { d.minusDays(it) }
             return computeReadiness(
                 ReadinessInput(
-                    sleepLastNightH = rec?.sleepHours,
-                    sleepLast3H = (0L..2L).mapNotNull { recoveryAllByDay[d.minusDays(it)]?.sleepHours },
-                    hrvToday = rec?.hrvMs,
-                    hrvHistory = past.mapNotNull { it.hrvMs },
-                    restingHrToday = rec?.restingHr?.toDouble(),
-                    restingHrHistory = past.mapNotNull { it.restingHr?.toDouble() },
-                    atl = l?.atl,
-                    ctl = l?.ctl,
-                    strengthYesterday = d.minusDays(1) in strengthDays,
-                    strengthDayBefore = d.minusDays(2) in strengthDays,
+                    sleepLastNight = sleepNight(d),
+                    sleepLast3 = (0L..2L).mapNotNull { sleepNight(d.minusDays(it)) },
+                    sleepNeedH = sleepNeed,
+                    hrvSeries = window.map { recoveryAllByDay[it]?.hrvMs },
+                    rhrSeries = window.map { recoveryAllByDay[it]?.restingHr?.toDouble() },
+                    atl = loadByDay[d]?.atl,
+                    ctl = loadByDay[d]?.ctl,
+                    // Carico di forza dei 7 giorni prima (ieri per primo); i giorni con forza senza carico contano come seduta
+                    strengthLoads = (1L..7L).map { i ->
+                        val day = d.minusDays(i)
+                        (dailyLoadsCache[day]?.strength ?: 0.0).let { if (it <= 0 && day in strengthDays) 1.0 else it }
+                    },
+                    muscleAtl = loadByDay[d.minusDays(1)]?.muscleAtl,
                 )
             )
         }
