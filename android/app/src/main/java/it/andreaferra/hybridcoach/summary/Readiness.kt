@@ -73,11 +73,11 @@ private fun piecewise(x: Double, points: List<Pair<Double, Double>>): Double {
 }
 
 /** Sonno: 5 ore o meno = 0, 8 ore o più = 100. */
-fun sleepScore(hours: Double): Double = piecewise(hours, listOf(5.0 to 0.0, 8.0 to 100.0))
+fun sleepScore(hours: Double): Double = piecewise(hours, listOf(CoachConfig.Readiness.SLEEP_ZERO_H to 0.0, CoachConfig.Readiness.SLEEP_FULL_H to 100.0))
 
 /** HRV rispetto alla tua media: alla media 75; +1 deviazione standard ~100; -1 ~50; -3 o peggio 0. */
 fun hrvScore(today: Double, history: List<Double>): Double? {
-    if (history.size < 4) return null
+    if (history.size < CoachConfig.Readiness.MIN_HISTORY) return null
     val mean = history.average()
     val sd = sqrt(history.sumOf { (it - mean) * (it - mean) } / (history.size - 1)).coerceAtLeast(mean * 0.05)
     val z = (today - mean) / sd
@@ -86,14 +86,14 @@ fun hrvScore(today: Double, history: List<Double>): Double? {
 
 /** FC a riposo: uguale alla tua media = 85; ogni battito sopra -10; ogni battito sotto +5. */
 fun restingHrScore(today: Double, history: List<Double>): Double? {
-    if (history.size < 4) return null
+    if (history.size < CoachConfig.Readiness.MIN_HISTORY) return null
     val diff = today - history.average()
     return clamp(if (diff >= 0) 85 - 10 * diff else 85 - 5 * diff)
 }
 
 /** Carico: rapporto fatica/forma (ATL/CTL). Fino a 0,8 = fresco (100); 1,0 = 80; 1,3 = 40; 1,5+ = 10. */
 fun loadScore(atl: Double, ctl: Double): Double? {
-    if (ctl < 5) return null // forma troppo bassa per un rapporto significativo
+    if (ctl < CoachConfig.Readiness.MIN_CTL) return null // forma troppo bassa per un rapporto significativo
     return piecewise(atl / ctl, listOf(0.8 to 100.0, 1.0 to 80.0, 1.3 to 40.0, 1.5 to 10.0))
 }
 
@@ -108,25 +108,25 @@ fun computeReadiness(input: ReadinessInput): Readiness? {
     val c = mutableListOf<ReadinessComponent>()
 
     input.sleepLastNightH?.let {
-        c += ReadinessComponent("Sonno stanotte", sleepScore(it).roundToInt(), 0.20, "${fmt1(it)} h")
+        c += ReadinessComponent("Sonno stanotte", sleepScore(it).roundToInt(), CoachConfig.Readiness.W_SLEEP_NIGHT, "${fmt1(it)} h")
     }
     if (input.sleepLast3H.size >= 2) {
         val avg = input.sleepLast3H.average()
-        c += ReadinessComponent("Sonno 3 notti", sleepScore(avg).roundToInt(), 0.10, "media ${fmt1(avg)} h")
+        c += ReadinessComponent("Sonno 3 notti", sleepScore(avg).roundToInt(), CoachConfig.Readiness.W_SLEEP_3, "media ${fmt1(avg)} h")
     }
     input.hrvToday?.let { today ->
         hrvScore(today, input.hrvHistory)?.let {
-            c += ReadinessComponent("HRV", it.roundToInt(), 0.25, "${today.roundToInt()} ms (media ${input.hrvHistory.average().roundToInt()})")
+            c += ReadinessComponent("HRV", it.roundToInt(), CoachConfig.Readiness.W_HRV, "${today.roundToInt()} ms (media ${input.hrvHistory.average().roundToInt()})")
         }
     }
     input.restingHrToday?.let { today ->
         restingHrScore(today, input.restingHrHistory)?.let {
-            c += ReadinessComponent("FC a riposo", it.roundToInt(), 0.15, "${today.roundToInt()} (media ${input.restingHrHistory.average().roundToInt()})")
+            c += ReadinessComponent("FC a riposo", it.roundToInt(), CoachConfig.Readiness.W_RHR, "${today.roundToInt()} (media ${input.restingHrHistory.average().roundToInt()})")
         }
     }
     if (input.atl != null && input.ctl != null) {
         loadScore(input.atl, input.ctl)?.let {
-            c += ReadinessComponent("Carico", it.roundToInt(), 0.20, "fatica ${input.atl.roundToInt()} / forma ${input.ctl.roundToInt()}")
+            c += ReadinessComponent("Carico", it.roundToInt(), CoachConfig.Readiness.W_LOAD, "fatica ${input.atl.roundToInt()} / forma ${input.ctl.roundToInt()}")
         }
     }
     // La palestra conta solo se c'è almeno un altro dato: da sola non dice nulla sul recupero
@@ -137,10 +137,10 @@ fun computeReadiness(input: ReadinessInput): Readiness? {
             input.strengthDayBefore -> "l'altro ieri"
             else -> "nessuna negli ultimi 2 giorni"
         }
-        c += ReadinessComponent("Forza", strengthScore(input.strengthYesterday, input.strengthDayBefore).roundToInt(), 0.10, detail)
+        c += ReadinessComponent("Forza", strengthScore(input.strengthYesterday, input.strengthDayBefore).roundToInt(), CoachConfig.Readiness.W_STRENGTH, detail)
     }
 
-    if (c.size < 2) return null
+    if (c.size < CoachConfig.Readiness.MIN_COMPONENTS) return null
     val score = (c.sumOf { it.score * it.weight } / c.sumOf { it.weight }).roundToInt()
     return Readiness(score, readinessLevel(score), c)
 }

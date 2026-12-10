@@ -14,7 +14,7 @@ import kotlin.math.max
  */
 
 /** Tolleranza sull'orario di inizio. */
-private val START_TOLERANCE: Duration = Duration.ofMinutes(10)
+private val START_TOLERANCE: Duration = Duration.ofMinutes(CoachConfig.Dedup.START_TOLERANCE_MIN)
 
 /**
  * Due sedute sono la stessa se iniziano a meno di 10 minuti di distanza e durano quasi uguale
@@ -24,7 +24,7 @@ fun isSameSession(start1: LocalDateTime, durationSec1: Int?, start2: LocalDateTi
     if (Duration.between(start1, start2).abs() > START_TOLERANCE) return false
     if (durationSec1 == null || durationSec2 == null) return true
     val diff = abs(durationSec1 - durationSec2)
-    return diff <= 180 || diff <= max(durationSec1, durationSec2) * 0.15
+    return diff <= CoachConfig.Dedup.DURATION_TOLERANCE_SEC || diff <= max(durationSec1, durationSec2) * CoachConfig.Dedup.DURATION_TOLERANCE_FRACTION
 }
 
 /**

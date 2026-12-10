@@ -26,16 +26,6 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import kotlin.reflect.KClass
 
-@Serializable
-data class DailyRecovery(
-    val date: LocalDate,
-    val hrvMs: Double?,
-    val restingHr: Long?,
-    val sleepHours: Double?,
-    /** Minuti per fase del sonno della notte (profondo, leggero, REM, sveglio). */
-    val sleepStages: StageMinutes? = null,
-)
-
 data class HealthWorkout(
     val date: LocalDate,
     /** Ora di inizio locale: serve a riconoscere la stessa attività arrivata anche da Intervals. */

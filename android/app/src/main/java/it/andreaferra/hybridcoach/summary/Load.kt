@@ -38,11 +38,8 @@ data class LoadProfile(
     val restHr: Int? = null,
 )
 
-/** Frazione della riserva cardiaca considerata "soglia" (≈ FC di soglia lattato per un amatore). */
-private const val THRESHOLD_HRR = 0.85
-
-/** TRIMP di Banister per minuto (coefficienti per uomo: 0,64 e 1,92). */
-private fun trimpPerMin(hrr: Double) = hrr * 0.64 * exp(1.92 * hrr)
+/** TRIMP di Banister per minuto: HRR × a × e^(b × HRR), con HRR = frazione della riserva cardiaca. */
+private fun trimpPerMin(hrr: Double) = hrr * CoachConfig.Load.TRIMP_A * exp(CoachConfig.Load.TRIMP_B * hrr)
 
 /** TSS da potenza: ore × IF² × 100, con IF = potenza / FTP. Usa la NP se c'è, altrimenti la media. */
 fun powerLoad(durationSec: Int, powerW: Int, ftpW: Int): Int {
@@ -55,7 +52,7 @@ fun hrLoad(durationSec: Int, avgHr: Int, maxHr: Int, restHr: Int): Int? {
     if (maxHr <= restHr || avgHr <= restHr) return null
     val hrr = ((avgHr - restHr).toDouble() / (maxHr - restHr)).coerceAtMost(1.0)
     val trimp = durationSec / 60.0 * trimpPerMin(hrr)
-    val trimpThresholdHour = 60 * trimpPerMin(THRESHOLD_HRR)
+    val trimpThresholdHour = 60 * trimpPerMin(CoachConfig.Load.THRESHOLD_HRR)
     return (trimp / trimpThresholdHour * 100).roundToInt()
 }
 
@@ -111,13 +108,6 @@ data class LoadPoint(val date: LocalDate, val load: Double, val atl: Double, val
     val tsb get() = ctl - atl
 }
 
-/** Un'ora di bici senza carico noto: valore di un'uscita moderata (IF ~0,75). */
-private const val RIDE_LOAD_PER_HOUR = 55.0
-/** Minuti stimati per una serie di palestra, recupero compreso. */
-private const val MINUTES_PER_SET = 3
-/** Fatica percepita di default per palestra senza RPE. */
-private const val DEFAULT_GYM_RPE = 7
-
 /**
  * Carico di un'attività per fatica/forma: quello calcolato da [withComputedLoad] (potenza, cardio, RPE o fonte)
  * se c'è, altrimenti una stima dalla sola durata, così nessuna seduta conta zero.
@@ -126,9 +116,9 @@ fun activityLoad(a: ActivityItem): Double {
     a.load?.let { return it.toDouble() }
     val min = (a.durationSec ?: 0) / 60
     return when {
-        a.kind == ActivityKind.RIDE -> min / 60.0 * RIDE_LOAD_PER_HOUR
-        a.kind == ActivityKind.STRENGTH -> estimatedLoad(min, 6).toDouble()
-        else -> estimatedLoad(min, 5).toDouble()
+        a.kind == ActivityKind.RIDE -> min / 60.0 * CoachConfig.Load.RIDE_LOAD_PER_HOUR
+        a.kind == ActivityKind.STRENGTH -> estimatedLoad(min, CoachConfig.Load.FALLBACK_RPE_STRENGTH).toDouble()
+        else -> estimatedLoad(min, CoachConfig.Load.FALLBACK_RPE_OTHER).toDouble()
     }
 }
 
@@ -136,8 +126,8 @@ fun activityLoad(a: ActivityItem): Double {
 fun gymLoad(entries: List<GymEntry>): Double {
     if (entries.isEmpty()) return 0.0
     val sets = entries.sumOf { it.sets }
-    val rpe = entries.mapNotNull { it.rpe }.takeIf { it.isNotEmpty() }?.average()?.roundToInt() ?: DEFAULT_GYM_RPE
-    return estimatedLoad(sets * MINUTES_PER_SET, rpe).toDouble()
+    val rpe = entries.mapNotNull { it.rpe }.takeIf { it.isNotEmpty() }?.average()?.roundToInt() ?: CoachConfig.Gym.DEFAULT_RPE
+    return estimatedLoad(sets * CoachConfig.Gym.MINUTES_PER_SET, rpe).toDouble()
 }
 
 /**
@@ -170,8 +160,8 @@ fun loadSeries(
     seedAtl: Double = 0.0,
     seedCtl: Double = 0.0,
 ): List<LoadPoint> {
-    val kAtl = 1 - exp(-1.0 / 7)
-    val kCtl = 1 - exp(-1.0 / 42)
+    val kAtl = 1 - exp(-1.0 / CoachConfig.Pmc.ATL_DAYS)
+    val kCtl = 1 - exp(-1.0 / CoachConfig.Pmc.CTL_DAYS)
     var atl = seedAtl
     var ctl = seedCtl
     val out = mutableListOf<LoadPoint>()

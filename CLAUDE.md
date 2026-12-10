@@ -37,6 +37,8 @@ Tutto il codice è in `android/app/src/main/java/it/andreaferra/hybridcoach/`:
 | `data/GymDatabase.kt` | Room **v3**: `GymEntry`, `ManualActivity`, `WorkoutTemplate` (scheda, esercizi in JSON); migrazioni 1→2 e 2→3 |
 | `data/SettingsStore.kt` | DataStore: ID atleta Intervals, obiettivo, email MyWhoosh, FTP e FC max, notifica del mattino; API key Intervals e Hevy, token MyWhoosh e GitHub **cifrati** con `SecretBox` (migra la vecchia API key in chiaro) |
 | `hevy/HevyClient.kt`, `HevyMapping.kt` | Import degli allenamenti da Hevy (API ufficiale, serve Hevy Pro); testato in `HevyMappingTest` |
+| `hevy/HevyModels.kt` | Modelli JSON dell'API Hevy (separati dal client per poterli usare nei test) |
+| `health/DailyRecovery.kt` | Recupero di un giorno (HRV, FC riposo, sonno, fasi) |
 | `data/SecretBox.kt` | Cifratura AES-GCM con chiave nell'Android Keystore (EncryptedSharedPreferences è deprecato) |
 | `hevy/HevyClient.kt`, `HevyMapping.kt` | API pubblica Hevy (`GET /v1/workouts`, header `api-key`, max 10 per pagina, dal più recente); righe esercizio leggibili, durata e RPE medio (funzioni pure, testate in `HevyMappingTest`) |
 | `mywhoosh/MyWhooshClient.kt`, `MyWhooshParser.kt` | Login e elenco attività MyWhoosh, portati da `andreaferra/mywhoosh2garmin`; parser tollerante testato |
@@ -56,7 +58,9 @@ Tutto il codice è in `android/app/src/main/java/it/andreaferra/hybridcoach/`:
 | `update/UpdateChecker.kt` | Controllo nuove release su GitHub (repo privato: token facoltativo cifrato); prende il numero di build più alto |
 | `util/TimeSerializers.kt` | Serializer kotlinx per `LocalDate`/`LocalDateTime` (cache e backup) |
 | `summary/Readiness.kt` | Punteggio di prontezza 0-100 e fasce `READINESS_BANDS` con consiglio (funzioni pure, testate in `ReadinessTest`) |
-| `summary/SummaryRepository.kt` | Unisce le tre fonti in `Summary`/`DaySummary`; raccoglie gli errori come `warnings` invece di fallire |
+| `summary/CoachConfig.kt` | **Tutte le costanti** di carico, doppioni, prontezza ed export, con il perché di ogni numero |
+| `summary/Summary.kt` | Modello `Summary`/`DaySummary` (senza Android, in cache come JSON) |
+| `summary/SummaryRepository.kt` | Unisce le fonti in `Summary`/`DaySummary`; raccoglie gli errori come `warnings` invece di fallire |
 | `summary/ExportFormatter.kt` | `exportMarkdown`: dati in Markdown (obiettivo, prontezza, attività, palestra, recupero, domanda finale) per un assistente AI; testato in `ExportFormatterTest` |
 | `ui/ViewModels.kt` | `TodayViewModel`, `GymViewModel`, `SettingsViewModel`, `ExportViewModel` + factory `appViewModelFactory` |
 | `ui/ExportViews.kt` | Riquadro "Esporta per AI" (7/14/28 giorni, domanda facoltativa, condividi o copia) e `HandleExportResult` (menù di condivisione Android / appunti) |
