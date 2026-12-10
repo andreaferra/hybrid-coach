@@ -45,6 +45,20 @@ class HevyMappingTest {
     }
 
     @Test
+    fun `serie allenanti e volume senza riscaldamento`() {
+        val w = HevyWorkout(
+            id = "v",
+            exercises = listOf(
+                HevyExercise(title = "Squat", sets = listOf(set(10.0, 60.0, type = "warmup"), set(6.0, 100.0), set(6.0, 100.0))),
+                HevyExercise(title = "Plank", sets = listOf(set(secs = 45.0), set(secs = 45.0))),
+            ),
+        )
+        assertEquals(4, w.workingSetCount())
+        assertEquals(1200.0, w.volumeKg()!!, 0.01) // 2 × 6 × 100, riscaldamento e plank esclusi
+        assertNull(HevyWorkout(id = "z").volumeKg())
+    }
+
+    @Test
     fun `json dell'API con numeri decimali e campi in piu`() {
         val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
         val w = json.decodeFromString<HevyWorkout>(

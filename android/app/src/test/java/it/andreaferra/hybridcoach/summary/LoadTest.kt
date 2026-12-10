@@ -77,10 +77,55 @@ class LoadTest {
         assertEquals(LoadBasis.RPE, manual.loadBasis)
     }
 
+    // ── Forza: session-RPE ──
+
     @Test
-    fun `la forza non usa il cardio`() {
-        val a = withComputedLoad(item(ActivityKind.STRENGTH, hr = 130, load = 40, estimated = true, source = ActivitySource.MANUAL), profile)
-        assertEquals(40, a.load)
-        assertEquals(LoadBasis.RPE, a.loadBasis)
+    fun `session RPE - 60 minuti a RPE 7 tra 45 e 50, come un'ora in Z2`() {
+        val l = sessionRpeLoad(60.0, 7.0)
+        assertTrue(l in 45.0..50.0)
+        // 1 h in Z2 in bici (IF 0,7) per confronto
+        assertEquals(49, powerLoad(3600, 175, 250))
+    }
+
+    @Test
+    fun `caso reale - 52 minuti di palestra non valgono piu 10 punti`() {
+        // Intervals dava 10 (calcolo da FC): ora si ignora e si usa minuti × RPE × k
+        val a = withComputedLoad(item(ActivityKind.STRENGTH, dur = 52 * 60, hr = 110, load = 10).copy(rpe = 7), profile)
+        assertEquals(LoadBasis.SESSION_RPE, a.loadBasis)
+        assertEquals(41, a.load) // 52 × 7 × 0,113 = 41,1
+        assertEquals(false, a.rpeEstimated)
+    }
+
+    @Test
+    fun `RPE stimato dalla FC in percentuale della riserva`() {
+        // HRR = (122 − 55) / (185 − 55) = 0,515 → tra 6 (0,40) e 8 (0,55): 7,5
+        assertEquals(7.54, estimateStrengthRpe(122, 185, 55, null)!!, 0.01)
+        assertEquals(4.0, estimateStrengthRpe(60, 185, 55, null)!!, 0.01) // sotto il primo punto
+        assertNull(estimateStrengthRpe(122, null, 55, null))
+    }
+
+    @Test
+    fun `RPE stimato dal numero di serie e combinato con la FC`() {
+        assertEquals(6.5, estimateStrengthRpe(null, null, null, 15)!!, 0.01)
+        assertEquals(8.0, estimateStrengthRpe(null, null, null, 40)!!, 0.01)
+        // FC → 7,54, serie 15 → 6,5: 0,6 × 7,54 + 0,4 × 6,5 = 7,12
+        assertEquals(7.12, estimateStrengthRpe(122, 185, 55, 15)!!, 0.01)
+        assertNull(estimateStrengthRpe(null, null, null, null))
+    }
+
+    @Test
+    fun `forza senza RPE usa la stima, segnata come stimata`() {
+        val a = withComputedLoad(item(ActivityKind.STRENGTH, dur = 52 * 60, hr = 122, load = 10), profile)
+        assertEquals(LoadBasis.SESSION_RPE, a.loadBasis)
+        assertEquals(7.54, a.sessionRpe!!, 0.01)
+        assertTrue(a.rpeEstimated && a.loadEstimated)
+        assertEquals(44, a.load) // 52 × 7,54 × 0,113
+    }
+
+    @Test
+    fun `forza senza alcun dato usa l'RPE di riserva`() {
+        val a = withComputedLoad(item(ActivityKind.STRENGTH, dur = 3600), LoadProfile())
+        assertEquals(CoachConfig.Gym.FALLBACK_RPE, a.sessionRpe!!, 0.0)
+        assertEquals(41, a.load) // 60 × 6 × 0,113 = 40,7
     }
 }

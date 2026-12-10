@@ -51,6 +51,15 @@ fun HevyExercise.summaryLine(): String {
 fun HevyWorkout.averageRpe(): Int? =
     exercises.flatMap { it.workingSets() }.mapNotNull { it.rpe }.takeIf { it.isNotEmpty() }?.average()?.roundToInt()?.coerceIn(1, 10)
 
+/** Numero di serie allenanti (senza riscaldamento) dell'allenamento. */
+fun HevyWorkout.workingSetCount(): Int = exercises.sumOf { it.sets.count { s -> s.type != "warmup" } }
+
+/** Volume: somma di kg × ripetizioni delle serie allenanti con peso; null se nessuna serie ha peso e ripetizioni. */
+fun HevyWorkout.volumeKg(): Double? =
+    exercises.flatMap { e -> e.sets.filter { it.type != "warmup" } }
+        .mapNotNull { s -> if ((s.weightKg ?: 0.0) > 0 && (s.reps ?: 0.0) > 0) s.weightKg!! * s.reps!! else null }
+        .takeIf { it.isNotEmpty() }?.sum()
+
 /** "100" invece di "100.0", "82,5" con la virgola come in italiano. */
 private fun kg(v: Double): String =
     if (v % 1.0 == 0.0) v.toInt().toString() else "%.1f".format(Locale.ITALIAN, v)

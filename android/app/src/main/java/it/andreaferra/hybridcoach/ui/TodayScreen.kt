@@ -204,6 +204,7 @@ private fun LoadCard(summary: Summary) {
                     else -> HcColors.Text
                 },
             )
+            StatTile("${today.muscleAtl.roundToInt()}", "fatica musc.", Modifier.weight(1f), valueColor = HcColors.Accent2, help = Help.MUSCLE_ATL)
         }
         Text(
             "Settimana: ${summary.weeklyTotalLoad} di carico (aerobico ${summary.weeklyLoad}, forza ${summary.weeklyStrengthLoad}). " +
@@ -425,6 +426,8 @@ private fun ActivityRow(a: ActivityItem) {
         a.load?.let { add(loadText(a, it)) }
         (a.normalizedW?.let { "NP $it W" } ?: a.avgW?.let { "$it W medi" })?.let { add(it) }
         a.avgHr?.let { add("FC $it") }
+        a.sessionRpe?.let { add((if (a.rpeEstimated) "RPE ≈" else "RPE ") + "%.1f".format(Locale.ITALIAN, it).removeSuffix(",0")) }
+        a.sets?.let { add("$it serie") }
     }.joinToString(" · ")
     ActivityLine(icon, color, if (a.possibleWarmup) "${a.title} (riscaldamento?)" else a.title, metrics, a.source.short())
 }

@@ -37,17 +37,33 @@ object CoachConfig {
         const val TRIMP_B = 1.92
         /** Un'ora di bici senza alcun dato: un'uscita moderata (IF ~0,75). */
         const val RIDE_LOAD_PER_HOUR = 55.0
-        /** RPE di riserva per attività senza dati: forza e altri sport. */
-        const val FALLBACK_RPE_STRENGTH = 6
+        /** RPE di riserva per gli sport aerobici senza alcun dato (la forza usa Gym.FALLBACK_RPE). */
         const val FALLBACK_RPE_OTHER = 5
     }
 
-    /** Palestra registrata nell'app: vedi Load.kt, seconda parte. */
+    /** Palestra / forza: carico da session-RPE, vedi Load.kt. */
     object Gym {
+        /**
+         * Session-RPE (Foster): carico = minuti × RPE(1-10) × k.
+         * k = 47,5 / (60 × 7) ≈ 0,113: un'ora a RPE 7 ≈ 47 punti, come un'ora in Z2 in bici
+         * (IF ~0,7 → 49 TSS). Lineare nell'RPE (non al quadrato come gli sport aerobici):
+         * in palestra la fatica cresce con la durata delle serie, non con la "velocità".
+         */
+        const val SRPE_K = 0.113
         /** Minuti stimati per una serie, recupero compreso (la palestra dell'app non ha una durata). */
         const val MINUTES_PER_SET = 3
-        /** RPE di default per la palestra senza RPE. */
-        const val DEFAULT_RPE = 7
+        /** RPE quando non c'è né l'RPE né nulla per stimarlo (né FC né serie). */
+        const val FALLBACK_RPE = 6.0
+        /**
+         * Stima dell'RPE dalla FC media in % della riserva cardiaca (HRR). In palestra la FC media resta
+         * bassa anche quando la seduta è dura (pause tra le serie): una media al 55% della riserva è già
+         * una seduta pesante. Punti (HRR, RPE) interpolati linearmente.
+         */
+        val RPE_FROM_HRR = listOf(0.25 to 4.0, 0.40 to 6.0, 0.55 to 8.0, 0.70 to 9.5)
+        /** Stima dell'RPE dal numero di serie allenanti della seduta: punti (serie, RPE). */
+        val RPE_FROM_SETS = listOf(6.0 to 5.0, 15.0 to 6.5, 25.0 to 8.0)
+        /** Peso della stima da FC rispetto a quella dalle serie quando ci sono entrambe. */
+        const val HR_ESTIMATE_WEIGHT = 0.6
     }
 
     /** Fatica e forma (modello di Banister / PMC): vedi Load.kt, seconda parte. */
@@ -56,6 +72,11 @@ object CoachConfig {
         const val ATL_DAYS = 7.0
         /** Costante di tempo della forma (CTL), giorni. */
         const val CTL_DAYS = 42.0
+        /**
+         * Costante di tempo della fatica muscolare (solo forza), giorni. La fatica neuromuscolare
+         * (DOMS, recupero delle fibre) si smaltisce in 2-4 giorni, diversamente da quella aerobica.
+         */
+        const val MUSCLE_ATL_DAYS = 3.5
     }
 
     /** Prontezza: vedi Readiness.kt. Pesi dei componenti (si ridistribuiscono se manca un dato). */

@@ -32,6 +32,8 @@ data class IntervalsActivity(
     @SerialName("icu_weighted_avg_watts") val normalizedWatts: Int? = null,
     @SerialName("average_heartrate") val avgHr: Int? = null,
     @SerialName("icu_intensity") val intensity: Double? = null,
+    /** Fatica percepita 1-10 segnata dall'utente su Intervals/Garmin (può mancare). */
+    @SerialName("icu_rpe") val rpe: Int? = null,
     /** FTP e FC dell'atleta al momento dell'attività, come impostate su Intervals (possono mancare). */
     @SerialName("icu_ftp") val ftp: Int? = null,
     @SerialName("athlete_max_hr") val athleteMaxHr: Int? = null,

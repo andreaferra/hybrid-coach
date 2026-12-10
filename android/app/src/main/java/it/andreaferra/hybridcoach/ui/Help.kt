@@ -217,7 +217,9 @@ object Help {
             "   – potenza: dalla potenza rispetto alla FTP (solo bici);\n" +
             "   – cardio: dalla FC media rispetto a FC max e a riposo;\n" +
             "   – RPE: stima dalla fatica percepita (il segno ≈ indica una stima);\n" +
-            "   – fonte: valore calcolato da Intervals.icu.\n" +
+            "   – fonte: valore calcolato da Intervals.icu;\n" +
+            "   – RPE seduta (forza): minuti × fatica percepita della seduta. Se non hai segnato l'RPE (in Hevy, " +
+            "Intervals o nella palestra dell'app) è stimato da FC media e numero di serie (RPE ≈).\n" +
             "• NP: potenza normalizzata, la potenza \"equivalente\" che tiene conto dei cambi di ritmo.\n" +
             "• W medi: potenza media, se manca la NP.\n" +
             "• FC: frequenza cardiaca media della seduta.\n" +
@@ -269,7 +271,8 @@ object Help {
     val LOAD_CARD = HelpText(
         "Carico totale",
         "Somma il carico di tutti gli sport aerobici (bici da potenza, gli altri da cardio) e della palestra " +
-            "(stimata da serie e fatica percepita, RPE), giorno per giorno, sulle ultime 8 settimane.\n\n" +
+            "(minuti × RPE della seduta: un'ora a RPE 7 ≈ 47, come un'ora tranquilla in bici), giorno per giorno, " +
+            "sulle ultime 8 settimane.\n\n" +
             "Da qui si calcolano fatica e forma con lo stesso modello di Intervals e TrainingPeaks, ma includendo la palestra, " +
             "che Intervals non conta. La prontezza usa questi valori."
     )
@@ -277,6 +280,12 @@ object Help {
         "Fatica (ATL)",
         "Media del carico degli ultimi ~7 giorni, pesata verso i giorni più recenti. Sale in fretta dopo sedute dure " +
             "e scende in fretta con il riposo."
+    )
+    val MUSCLE_ATL = HelpText(
+        "Fatica muscolare",
+        "Come la fatica, ma solo con il carico della palestra e su ~3-4 giorni invece di 7: la fatica dei muscoli " +
+            "dopo i pesi si smaltisce più in fretta di quella aerobica, ma non dipende da quanto pedali. " +
+            "Una seduta da un'ora a RPE 7 la porta a circa 12; tre giorni di fila verso 27."
     )
     val CTL = HelpText(
         "Forma (CTL)",

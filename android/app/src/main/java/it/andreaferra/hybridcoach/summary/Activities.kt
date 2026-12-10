@@ -65,10 +65,17 @@ data class ActivityItem(
     val athleteRestHr: Int? = null,
     /** Per Intervals: il nome inizia con "MyWhoosh" (copia caricata da MyWhoosh, con il nome del percorso). */
     val preferredName: Boolean = false,
-    /** Fatica percepita 1-10 (attività manuali). */
+    /** Fatica percepita 1-10 indicata dall'utente (manuali, Hevy, RPE di Intervals). */
     val rpe: Int? = null,
     /** Tempo nelle tre fasce di intensità (aerobica bassa/alta, anaerobica): vedi Zones.kt. */
     val zones: IntensitySplit? = null,
+    /** Serie allenanti (forza: Hevy o palestra dell'app). */
+    val sets: Int? = null,
+    /** Volume della seduta di forza: somma di kg × ripetizioni delle serie allenanti. */
+    val volumeKg: Double? = null,
+    /** RPE usato per il carico di forza: quello dell'utente o, se manca, stimato ([rpeEstimated]). */
+    val sessionRpe: Double? = null,
+    val rpeEstimated: Boolean = false,
     /** Seduta finita a pochi minuti dall'inizio di un'altra dello stesso tipo: probabile riscaldamento. */
     val possibleWarmup: Boolean = false,
 )
@@ -110,7 +117,7 @@ fun isEmptyActivity(a: ActivityItem): Boolean {
     if (a.durationSec == null) return true
     if (a.source == ActivitySource.MANUAL || a.source == ActivitySource.HEVY) return false
     val hasData = a.avgHr != null || a.avgW != null || a.normalizedW != null || a.distanceM != null ||
-        a.rpe != null || (a.load != null && !a.loadEstimated)
+        a.rpe != null || a.sets != null || (a.load != null && !a.loadEstimated)
     return !hasData
 }
 
@@ -119,6 +126,8 @@ fun combineDuplicates(winner: ActivityItem, other: ActivityItem): ActivityItem =
     avgHr = winner.avgHr ?: other.avgHr,
     distanceM = winner.distanceM ?: other.distanceM,
     rpe = winner.rpe ?: other.rpe,
+    sets = winner.sets ?: other.sets,
+    volumeKg = winner.volumeKg ?: other.volumeKg,
     zones = winner.zones ?: other.zones,
 )
 

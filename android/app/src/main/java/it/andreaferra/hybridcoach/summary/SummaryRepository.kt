@@ -20,6 +20,8 @@ import it.andreaferra.hybridcoach.hevy.averageRpe
 import it.andreaferra.hybridcoach.hevy.durationSec
 import it.andreaferra.hybridcoach.hevy.parseInstant
 import it.andreaferra.hybridcoach.hevy.summaryLine
+import it.andreaferra.hybridcoach.hevy.volumeKg
+import it.andreaferra.hybridcoach.hevy.workingSetCount
 import it.andreaferra.hybridcoach.intervals.IntervalsActivity
 import it.andreaferra.hybridcoach.intervals.IntervalsClient
 import it.andreaferra.hybridcoach.intervals.zoneSeconds
@@ -223,7 +225,9 @@ class SummaryRepository(
             restHr = recoveryAll.mapNotNull { it.restingHr }.takeIf { it.isNotEmpty() }?.average()?.roundToInt(),
         )
         // Carico e zone di intensità di ogni attività (zone stimate dove la fonte non le fornisce)
-        val activitiesWithLoad = allActivities.map { withZones(withComputedLoad(it, profile), s.maxHr, s.ftpW) }
+        // La forza dell'orologio prende RPE, serie e volume dalla palestra dell'app dello stesso giorno
+        val activitiesWithLoad = enrichStrengthWithAppGym(allActivities, gym)
+            .map { withZones(withComputedLoad(it, profile), s.maxHr, s.ftpW) }
         if (activitiesWithLoad.any { it.kind.endurance && it.kind != ActivityKind.RIDE && it.avgHr != null && it.loadBasis != LoadBasis.HR }) {
             warnings += "Imposta la FC massima nel Profilo atleta per calcolare il carico di corsa, nuoto e camminata"
         }
@@ -336,6 +340,7 @@ class SummaryRepository(
             ftpW = ftp,
             athleteMaxHr = athleteMaxHr,
             athleteRestHr = restingHr,
+            rpe = rpe,
             // Bici: zone di potenza se ci sono, altrimenti di FC; altri sport solo FC
             zones = (if (intervalsKind(type) == ActivityKind.RIDE) splitFromZoneSeconds(zoneSeconds(powerZoneTimes)) else null)
                 ?: splitFromZoneSeconds(zoneSeconds(hrZoneTimes)),
@@ -357,7 +362,7 @@ class SummaryRepository(
         )
     }
 
-    /** Seduta Hevy come attività di forza; carico ≈ da durata e RPE medio delle serie, se l'utente lo segna. */
+    /** Seduta Hevy come attività di forza: serie, volume e RPE medio (se l'utente lo segna); il carico lo calcola withComputedLoad. */
     private fun HevyWorkout.toItem(): ActivityItem? {
         val start = parseInstant(startTime)?.let { LocalDateTime.ofInstant(it, zone) } ?: return null
         val dur = durationSec()
@@ -369,8 +374,9 @@ class SummaryRepository(
             start = start,
             title = title?.takeIf { it.isNotBlank() } ?: "Palestra",
             durationSec = dur,
-            load = if (dur != null && rpe != null) estimatedLoad(dur / 60, rpe) else null,
-            loadEstimated = true,
+            rpe = rpe,
+            sets = workingSetCount().takeIf { it > 0 },
+            volumeKg = volumeKg(),
         )
     }
 
