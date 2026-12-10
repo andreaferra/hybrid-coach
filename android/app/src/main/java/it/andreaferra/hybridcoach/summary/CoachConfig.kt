@@ -18,8 +18,9 @@ object CoachConfig {
      *   3 = livello di forma aerobico e palestra (CTL separati per disciplina)
      *   4 = prontezza con fattori limitanti e punteggio del sonno dell'orologio
      *   5 = stato dell'allenamento aerobico come Garmin (al posto del punteggio aerobico)
+     *   6 = VO2max stimato dalla potenza quando Garmin non lo manda
      */
-    const val FORMULA_VERSION = 5
+    const val FORMULA_VERSION = 6
 
     /** Export per AI: vedi ExportFormatter.kt. */
     object Export {
@@ -138,6 +139,12 @@ object CoachConfig {
         /** VO2max: variazione (media ultimi 7 gg contro media di 4-5 settimane fa) che conta come aumento/calo. */
         const val VO2_CHANGE = 1.0
         const val VO2_TREND_DAYS = 28L
+        /**
+         * Senza VO2max di Garmin: stima dalla miglior potenza sui 5 minuti delle ultime 4 settimane (Intervals) con la
+         * formula ACSM per la bici, VO2max ≈ 10,8 × W/kg + 7; il trend confronta le 4 settimane con le 4 precedenti.
+         */
+        const val VO2_FROM_POWER_SLOPE = 10.8
+        const val VO2_FROM_POWER_INTERCEPT = 7.0
         /** Load Focus: ultime 4 settimane; quota del carico aerobico per fascia, range ottimali. */
         const val FOCUS_DAYS = 28L
         val FOCUS_LOW_RANGE = 0.55..0.75

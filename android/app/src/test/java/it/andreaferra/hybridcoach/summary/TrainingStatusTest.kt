@@ -84,4 +84,15 @@ class TrainingStatusTest {
         assertEquals(1.0, noZones.low, 0.0)
         assertNull(loadFocus(emptyList(), today))
     }
+
+    @Test
+    fun `VO2max stimato dalla potenza - trend e etichetta`() {
+        assertEquals(1, vo2Change(46.2, 45.0))
+        assertEquals(0, vo2Change(45.5, 45.0))
+        assertEquals(-1, vo2Change(43.9, 45.0))
+        val s = trainingStatus(hrv(0.0), 50.0, 50.0, 50.0, 350.0, vo2Today = 44.67, vo2Trend = 1, focus = null, vo2Estimated = true)!!
+        assertEquals(TrainingState.PRODUCTIVE, s.state)
+        assertEquals("≈44,7 ▲ in aumento (stima dalla potenza sui 5')", s.factors.first { it.first == "VO2max" }.second)
+        assertTrue(s.vo2Estimated)
+    }
 }

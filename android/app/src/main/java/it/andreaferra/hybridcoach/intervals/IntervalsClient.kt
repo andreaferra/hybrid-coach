@@ -117,4 +117,21 @@ class IntervalsClient(private val http: OkHttpClient) {
                 json.decodeFromString<List<IntervalsWellness>>(resp.body?.string().orEmpty())
             }
         }
+
+    /**
+     * Curva di potenza degli ultimi [days] giorni fino a [newest] per un tipo di attività
+     * ("Ride" o "VirtualRide"): serve alla stima del VO2max quando Garmin non lo manda.
+     */
+    suspend fun powerCurve(athleteId: String, apiKey: String, type: String, newest: LocalDate, days: Long): List<IntervalsCurve> =
+        withContext(Dispatchers.IO) {
+            val url = "https://intervals.icu/api/v1/athlete/$athleteId/power-curves?type=$type&curves=${days}d&newest=$newest"
+            val request = Request.Builder()
+                .url(url)
+                .header("Authorization", Credentials.basic("API_KEY", apiKey))
+                .build()
+            http.newCall(request).execute().use { resp ->
+                if (!resp.isSuccessful) throw IOException("Intervals.icu (curve di potenza) ha risposto ${resp.code}")
+                json.decodeFromString<IntervalsCurveSet>(resp.body?.string().orEmpty()).list
+            }
+        }
 }

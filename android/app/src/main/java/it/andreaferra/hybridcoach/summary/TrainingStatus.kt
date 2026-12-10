@@ -9,6 +9,7 @@ import kotlin.math.roundToInt
  * Stato dell'allenamento aerobico, sul modello del Training Status di Garmin: un'etichetta (Produttivo,
  * Mantenimento, Sbilanciato…) decisa da quattro fattori:
  *   - trend del VO2max (Garmin via Intervals): media degli ultimi 7 giorni contro quella di 4-5 settimane fa;
+ *     se Garmin non lo manda, stima dalla miglior potenza sui 5 minuti delle ultime 4 settimane contro le 4 prima;
  *   - stato HRV: media 7 gg di ln(rMSSD) contro la baseline di 60 gg (come la prontezza);
  *   - carico acuto: ATL / CTL del carico totale (sotto 0,8 basso, 0,8-1,3 ottimale, oltre alto);
  *   - Load Focus: come si divide il carico aerobico delle ultime 4 settimane tra aerobico basso,
@@ -50,6 +51,8 @@ data class TrainingStatus(
     /** Spiegazione della regola che ha deciso lo stato. */
     val reason: String,
     val withoutVo2max: Boolean = false,
+    /** VO2max stimato dalla potenza sui 5 minuti (Intervals) perché Garmin non lo manda. */
+    val vo2Estimated: Boolean = false,
 )
 
 private fun fmt1(v: Double) = "%.1f".format(Locale.ITALIAN, v)
@@ -73,11 +76,17 @@ fun acuteLoadLabel(ratio: Double): String {
     }
 }
 
-/** Trend del VO2max: +1 in aumento, −1 in calo, 0 stabile; null se mancano i dati in una delle due finestre. */
+/** Trend del VO2max di Garmin: +1 in aumento, −1 in calo, 0 stabile; null se mancano i dati in una delle due finestre. */
 fun vo2maxTrend(byDay: Map<LocalDate, Double>, today: LocalDate): Int? {
     val c = CoachConfig.TrainingStatus
     val recent = (0L..6L).mapNotNull { byDay[today.minusDays(it)] }.takeIf { it.isNotEmpty() }?.average() ?: return null
     val before = (c.VO2_TREND_DAYS..c.VO2_TREND_DAYS + 6).mapNotNull { byDay[today.minusDays(it)] }.takeIf { it.isNotEmpty() }?.average() ?: return null
+    return vo2Change(recent, before)
+}
+
+/** Da due valori di VO2max a trend: differenza di almeno 1 ml/kg/min = aumento o calo. */
+fun vo2Change(recent: Double, before: Double): Int {
+    val c = CoachConfig.TrainingStatus
     return when {
         recent - before >= c.VO2_CHANGE -> 1
         before - recent >= c.VO2_CHANGE -> -1
@@ -140,6 +149,8 @@ fun trainingStatus(
     vo2Today: Double?,
     vo2Trend: Int?,
     focus: LoadFocus?,
+    /** true = VO2max stimato dalla potenza (Intervals), non quello di Garmin. */
+    vo2Estimated: Boolean = false,
 ): TrainingStatus? {
     if (ctl < CoachConfig.Readiness.MIN_CTL) return null
     val c = CoachConfig.TrainingStatus
@@ -148,7 +159,9 @@ fun trainingStatus(
 
     val factors = buildList {
         add("VO2max" to (vo2Today?.let { v ->
-            "${v.roundToInt()}" + when (vo2Trend) { 1 -> " ▲ in aumento"; -1 -> " ▼ in calo"; 0 -> " = stabile"; else -> "" }
+            (if (vo2Estimated) "≈${fmt1(v)}" else "${v.roundToInt()}") +
+                when (vo2Trend) { 1 -> " ▲ in aumento"; -1 -> " ▼ in calo"; 0 -> " = stabile"; else -> "" } +
+                (if (vo2Estimated) " (stima dalla potenza sui 5')" else "")
         } ?: "n.d."))
         add("Stato HRV" to (hrv?.let { "${kotlin.math.exp(it.recent).roundToInt()} ms — $hrvLabel" } ?: "n.d."))
         add("Carico acuto" to "${acute7.roundToInt()} (7 gg) — ${acuteLoadLabel(ratio)}, ATL/CTL ${fmt1(ratio)}")
@@ -170,5 +183,5 @@ fun trainingStatus(
         vo2Trend == 0 -> TrainingState.MAINTAINING to "VO2max stabile con carico ottimale."
         else -> TrainingState.MAINTAINING to "Carico ottimale; VO2max non disponibile, trend non valutabile."
     }
-    return TrainingStatus(state, factors, focus, reason, withoutVo2max = vo2Trend == null)
+    return TrainingStatus(state, factors, focus, reason, withoutVo2max = vo2Trend == null, vo2Estimated = vo2Estimated && vo2Today != null)
 }

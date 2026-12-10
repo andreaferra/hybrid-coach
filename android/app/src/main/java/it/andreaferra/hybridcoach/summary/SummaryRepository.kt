@@ -25,6 +25,7 @@ import it.andreaferra.hybridcoach.hevy.volumeKg
 import it.andreaferra.hybridcoach.hevy.workingSetCount
 import it.andreaferra.hybridcoach.intervals.IntervalsActivity
 import it.andreaferra.hybridcoach.intervals.IntervalsClient
+import it.andreaferra.hybridcoach.intervals.bestVo2max
 import it.andreaferra.hybridcoach.intervals.zoneSeconds
 import it.andreaferra.hybridcoach.mywhoosh.MyWhooshActivity
 import it.andreaferra.hybridcoach.mywhoosh.MyWhooshClient
@@ -328,15 +329,37 @@ class SummaryRepository(
             val date = parseInstant(w.startTime)?.atZone(zone)?.toLocalDate() ?: return@flatMap emptyList()
             w.best1Rms().map { (name, kg) -> LiftSample(name, date, kg) }
         }
+        // VO2max: quello di Garmin (benessere Intervals); se manca, stima dalla potenza sui 5' (curve di Intervals)
+        val vo2ByDay = recoveryAll.mapNotNull { r -> r.vo2max?.let { r.date to it } }.toMap()
+        var vo2Today = (0L..6L).firstNotNullOfOrNull { vo2ByDay[today.minusDays(it)] }
+        var vo2Trend = vo2maxTrend(vo2ByDay, today)
+        var vo2Estimated = false
+        if (vo2Trend == null && useIntervals) {
+            val days = CoachConfig.TrainingStatus.VO2_TREND_DAYS
+            // Bici all'aperto e virtuale (MyWhoosh) sono tipi diversi su Intervals: si tiene la stima migliore
+            suspend fun estimate(newest: LocalDate): Double? = runCatching {
+                bestVo2max(
+                    listOf("Ride", "VirtualRide").flatMap { intervals.powerCurve(s.intervalsAthleteId, s.intervalsApiKey, it, newest, days) },
+                    weight.lastOrNull()?.kg,
+                )
+            }.onFailure { warnings += "Curve di potenza Intervals non disponibili: ${it.message}" }.getOrNull()
+            val now = estimate(today)
+            if (now != null) {
+                val before = estimate(today.minusDays(days))
+                vo2Today = now
+                vo2Trend = before?.let { vo2Change(now, it) }
+                vo2Estimated = true
+            }
+        }
         val status = loadToday?.let { lt ->
-            val vo2ByDay = recoveryAll.mapNotNull { r -> r.vo2max?.let { r.date to it } }.toMap()
             trainingStatus(
                 hrv = hrvStatus(todayWindow.map { recoveryAllByDay[it]?.hrvMs }),
                 atl = lt.atl, ctl = lt.ctl, ctlBefore = loadBefore?.ctl,
                 acute7 = loadAll.takeLast(7).sumOf { it.load },
-                vo2Today = (0L..6L).firstNotNullOfOrNull { vo2ByDay[today.minusDays(it)] },
-                vo2Trend = vo2maxTrend(vo2ByDay, today),
+                vo2Today = vo2Today,
+                vo2Trend = vo2Trend,
                 focus = loadFocus(activitiesWithLoad, today),
+                vo2Estimated = vo2Estimated,
             )
         }
         val strengthLevel = loadToday?.let { strengthFitness(it.strengthCtl, strengthProgress(liftSamples, today), loadBefore?.strengthCtl) }
