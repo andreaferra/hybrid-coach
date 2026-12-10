@@ -17,6 +17,7 @@ import it.andreaferra.hybridcoach.health.SleepNight
 import it.andreaferra.hybridcoach.hevy.HevyClient
 import it.andreaferra.hybridcoach.hevy.HevyWorkout
 import it.andreaferra.hybridcoach.hevy.averageRpe
+import it.andreaferra.hybridcoach.hevy.best1Rms
 import it.andreaferra.hybridcoach.hevy.durationSec
 import it.andreaferra.hybridcoach.hevy.parseInstant
 import it.andreaferra.hybridcoach.hevy.summaryLine
@@ -240,6 +241,9 @@ class SummaryRepository(
         val loadAll = loadSeries(
             dailyLoadsCache, activitiesFrom, today,
             seedAtl = seed?.atl ?: 0.0, seedCtl = seed?.ctl ?: 0.0,
+            // Forme per disciplina: aerobica dalla forma Intervals (solo bici) o dalla media del periodo; forza dalla media
+            seedEnduranceCtl = seed?.ctl ?: steadyCtlSeed(dailyLoadsCache, activitiesFrom, today) { it.endurance },
+            seedStrengthCtl = steadyCtlSeed(dailyLoadsCache, activitiesFrom, today) { it.strength },
         )
         val loadByDay = loadAll.associateBy { it.date }
 
@@ -312,6 +316,16 @@ class SummaryRepository(
         )
         val todayWindow = (CoachConfig.Readiness.BASELINE_DAYS.toLong() downTo 0L).map { today.minusDays(it) }
 
+        // ── Livello di forma per disciplina (Fitness.kt) ──
+        val loadToday = loadByDay[today]
+        val loadBefore = loadByDay[today.minusDays(CoachConfig.Fitness.TREND_DAYS)]
+        val liftSamples = liftSamplesFromGym(gym) + hevyWorkouts.flatMap { w ->
+            val date = parseInstant(w.startTime)?.atZone(zone)?.toLocalDate() ?: return@flatMap emptyList()
+            w.best1Rms().map { (name, kg) -> LiftSample(name, date, kg) }
+        }
+        val aerobicLevel = loadToday?.let { aerobicFitness(it.enduranceCtl, params.ftpW, weight.lastOrNull()?.kg, loadBefore?.enduranceCtl) }
+        val strengthLevel = loadToday?.let { strengthFitness(it.strengthCtl, strengthProgress(liftSamples, today), loadBefore?.strengthCtl) }
+
         val lastWeek = today.minusDays(6)
         val week = activitiesWithLoad.filter { !it.date.isBefore(lastWeek) }
         val enduranceWeek = week.filter { it.kind.endurance }
@@ -340,6 +354,8 @@ class SummaryRepository(
             params = params,
             hrvBaseline = hrvStatus(todayWindow.map { recoveryAllByDay[it]?.hrvMs })?.let(::hrvBaselineInfo),
             rhrBaseline = restingHrStatus(todayWindow.map { recoveryAllByDay[it]?.restingHr?.toDouble() })?.let(::rhrBaselineInfo),
+            aerobicFitness = aerobicLevel,
+            strengthFitness = strengthLevel,
         )
     }
 

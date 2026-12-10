@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.MonitorWeight
@@ -54,6 +55,7 @@ import it.andreaferra.hybridcoach.summary.IntensitySplit
 import it.andreaferra.hybridcoach.summary.ActivityKind
 import it.andreaferra.hybridcoach.summary.ActivitySource
 import it.andreaferra.hybridcoach.summary.DaySummary
+import it.andreaferra.hybridcoach.summary.FitnessScore
 import it.andreaferra.hybridcoach.summary.Summary
 import java.time.Instant
 import java.time.LocalDate
@@ -137,6 +139,7 @@ fun TodayScreen(vm: TodayViewModel, exportVm: ExportViewModel) {
             is SummaryState.Error -> item { HcCard { Text(s.message, color = MaterialTheme.colorScheme.error) } }
             is SummaryState.Ready -> {
                 s.summary.readiness?.let { r -> item { ReadinessCard(r, s.summary.readinessHistory) } }
+                if (s.summary.aerobicFitness != null || s.summary.strengthFitness != null) item { FitnessCard(s.summary) }
                 item { WeekCard(s.summary) }
                 if (s.summary.load.isNotEmpty()) item { LoadCard(s.summary) }
                 if (s.summary.zoneWeeks.any { it.split.totalSec > 0 }) item { ZonesCard(s.summary) }
@@ -185,6 +188,28 @@ private fun WeekCard(summary: Summary) {
             )
         }
     }
+}
+
+/** Livello di forma per disciplina: quanto sei allenato (diverso dalla prontezza, che dice quanto sei riposato). */
+@Composable
+private fun FitnessCard(summary: Summary) {
+    HcCard(title = "Livello di forma", icon = Icons.Outlined.EmojiEvents, help = Help.FITNESS_CARD) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            summary.aerobicFitness?.let { FitnessTile(it, "aerobico", HcColors.Accent, Help.FITNESS_AEROBIC, Modifier.weight(1f)) }
+            summary.strengthFitness?.let { FitnessTile(it, "palestra", HcColors.Accent2, Help.FITNESS_STRENGTH, Modifier.weight(1f)) }
+        }
+        // Da cosa nasce ogni punteggio, una riga per componente
+        listOfNotNull(summary.aerobicFitness, summary.strengthFitness).flatMap { it.components }.forEach { c ->
+            Text("${c.name} ${c.score}: ${c.detail}", style = MaterialTheme.typography.bodySmall, color = HcColors.Muted)
+        }
+    }
+}
+
+/** Punteggio 0-100 con l'andamento a 4 settimane sotto ("+5 in 4 sett."). */
+@Composable
+private fun FitnessTile(f: FitnessScore, label: String, color: Color, help: HelpText, modifier: Modifier) {
+    val trend = f.trend?.let { t -> (if (t > 0) "▲ +$t" else if (t < 0) "▼ $t" else "= 0") + " in 4 sett." }
+    StatTile("${f.score}", label, modifier, valueColor = color, sub = trend, help = help)
 }
 
 /** Carico totale sport aerobici + palestra: fatica (7 gg), forma (42 gg), freschezza = forma − fatica. */

@@ -61,6 +61,9 @@ data class Summary(
     /** Baseline di oggi (60 gg) e trend 7 vs 28 gg di HRV e FC a riposo. */
     val hrvBaseline: BaselineInfo? = null,
     val rhrBaseline: BaselineInfo? = null,
+    /** Livello di forma (quanto sei allenato) aerobico e palestra: vedi Fitness.kt. */
+    val aerobicFitness: FitnessScore? = null,
+    val strengthFitness: FitnessScore? = null,
 )
 
 /**

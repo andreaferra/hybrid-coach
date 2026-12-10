@@ -73,6 +73,19 @@ fun exportMarkdown(summary: Summary, goal: String, generatedOn: LocalDate, quest
     }
     appendLine()
 
+    if (summary.aerobicFitness != null || summary.strengthFitness != null) {
+        appendLine("## Livello di forma (0-100)")
+        appendLine("Quanto sono allenato in ogni disciplina (non quanto sono riposato). Andamento = variazione in 4 settimane per effetto della costanza.")
+        appendLine()
+        appendLine("| Disciplina | Punteggio | Andamento 4 sett. | Componenti |")
+        appendLine("|---|---|---|---|")
+        listOfNotNull(summary.aerobicFitness?.let { "Aerobico" to it }, summary.strengthFitness?.let { "Palestra" to it }).forEach { (name, f) ->
+            val trend = f.trend?.let { if (it > 0) "+$it" else "$it" } ?: MISSING
+            appendLine("| $name | ${f.score} | $trend | ${f.components.joinToString("; ") { "${it.name} ${it.score} (${it.detail})" }.cell()} |")
+        }
+        appendLine()
+    }
+
     if (summary.hrvBaseline != null || summary.rhrBaseline != null) {
         appendLine("## Baseline personali (60 giorni) e trend")
         appendLine("Range normale = media ± 1 deviazione standard. Trend = media degli ultimi 7 giorni contro i 28 precedenti.")

@@ -59,6 +59,20 @@ class HevyMappingTest {
     }
 
     @Test
+    fun `miglior 1RM stimato per esercizio, senza riscaldamento e serie lunghe`() {
+        val w = HevyWorkout(
+            id = "r",
+            exercises = listOf(
+                HevyExercise(title = "Squat", sets = listOf(set(5.0, 140.0, type = "warmup"), set(5.0, 100.0), set(3.0, 110.0))),
+                HevyExercise(title = "Curl", sets = listOf(set(15.0, 12.0))), // oltre 12 ripetizioni: escluso
+            ),
+        )
+        val best = w.best1Rms()
+        assertEquals(listOf("Squat"), best.map { it.first })
+        assertEquals(121.0, best[0].second, 0.01) // 110 × (1 + 3/30); il riscaldamento da 140 non conta
+    }
+
+    @Test
     fun `json dell'API con numeri decimali e campi in piu`() {
         val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
         val w = json.decodeFromString<HevyWorkout>(

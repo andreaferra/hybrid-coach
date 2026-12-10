@@ -137,4 +137,17 @@ class ExportFormatterTest {
         assertTrue(md.contains("MyWhoosh / Anime (possibile riscaldamento)"))
         assertTrue(md.contains("- ⚠ Blocco"))
     }
+
+    @Test
+    fun `livello di forma aerobico e palestra`() {
+        val md = exportMarkdown(
+            summary(emptyList()).copy(
+                aerobicFitness = aerobicFitness(50.0, 258, 86.0, ctlBefore = 30.0),
+                strengthFitness = strengthFitness(14.0, null),
+            ),
+            "x", today,
+        )
+        assertTrue(md, md.contains("| Aerobico | 67 | +12 | Forma aerobica 75 (CTL aerobica 50 (42 gg)); Potenza/peso 55 (3,0 W/kg"))
+        assertTrue(md, md.contains("| Palestra | 65 | n.d. | Costanza 65"))
+    }
 }

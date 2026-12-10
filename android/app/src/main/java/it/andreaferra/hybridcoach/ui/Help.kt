@@ -296,6 +296,29 @@ object Help {
         "Media del carico degli ultimi ~7 giorni, pesata verso i giorni più recenti. Sale in fretta dopo sedute dure " +
             "e scende in fretta con il riposo."
     )
+    val FITNESS_CARD = HelpText(
+        "Livello di forma",
+        "Quanto sei allenato in ciascuna disciplina, da 0 a 100. È diverso dalla prontezza: la prontezza dice se oggi " +
+            "sei riposato, il livello di forma cambia lentamente, nell'arco di settimane.\n\n" +
+            "Sotto ogni punteggio l'andamento: quanto è cambiato rispetto a 4 settimane fa per effetto della costanza " +
+            "(forma su 42 giorni)."
+    )
+    val FITNESS_AEROBIC = HelpText(
+        "Livello aerobico",
+        "• Forma aerobica (60%): la forma (CTL, media del carico su 42 giorni) dei soli sport aerobici. " +
+            "30 ≈ 3-4 uscite tranquille a settimana (55 punti), 50 ≈ 6-8 ore a settimana (75), 70 o più = molto allenato (90).\n" +
+            "• Potenza/peso (40%): FTP divisa per l'ultimo peso. 3 W/kg = 55 punti, 4 W/kg = 85, 5 W/kg = 100. " +
+            "Senza FTP o peso conta solo la forma aerobica."
+    )
+    val FITNESS_STRENGTH = HelpText(
+        "Livello palestra",
+        "• Costanza (60%): la forma (CTL su 42 giorni) del solo carico di palestra. Una seduta da un'ora a RPE 7 a settimana " +
+            "≈ 7 (40 punti), due ≈ 14 (65), tre ≈ 20 (80).\n" +
+            "• Progressi (40%): come è cambiato il massimale stimato (1RM, formula di Epley) di ogni esercizio: miglior valore " +
+            "delle ultime 4 settimane contro le 4 prima, in media. Contano le serie con peso e al massimo 12 ripetizioni, " +
+            "dalla palestra dell'app e da Hevy. Stabile = 60, +5% = 80, −5% = 40. " +
+            "Se nessun esercizio è stato fatto in entrambi i periodi, conta solo la costanza."
+    )
     val MUSCLE_ATL = HelpText(
         "Fatica muscolare",
         "Come la fatica, ma solo con il carico della palestra e su ~3-4 giorni invece di 7: la fatica dei muscoli " +

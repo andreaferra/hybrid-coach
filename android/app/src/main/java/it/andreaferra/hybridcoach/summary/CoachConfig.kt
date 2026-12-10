@@ -15,8 +15,9 @@ object CoachConfig {
      * (migrazione di SummaryCache), così tutto lo storico mostrato viene ricalcolato con le regole nuove.
      *   1 = formule fino a dicembre 2026 (nessuna versione salvata = 0/1)
      *   2 = doppioni per sovrapposizione, session-RPE, prontezza su baseline 60 gg, export esteso
+     *   3 = livello di forma aerobico e palestra (CTL separati per disciplina)
      */
-    const val FORMULA_VERSION = 2
+    const val FORMULA_VERSION = 3
 
     /** Export per AI: vedi ExportFormatter.kt. */
     object Export {
@@ -93,6 +94,38 @@ object CoachConfig {
          * (DOMS, recupero delle fibre) si smaltisce in 2-4 giorni, diversamente da quella aerobica.
          */
         const val MUSCLE_ATL_DAYS = 3.5
+    }
+
+    /**
+     * Livello di forma per disciplina (quanto sei allenato, non quanto sei riposato): vedi Fitness.kt.
+     * Punteggi 0-100 con punti (x, punteggio) interpolati linearmente.
+     */
+    object Fitness {
+        /**
+         * Aerobico, forma cronica: CTL dei soli sport aerobici (media del carico su 42 gg).
+         * Riferimenti amatoriali: ~30 = 3-4 uscite tranquille a settimana, ~50 = 6-8 h/settimana, 70+ = molto allenato.
+         */
+        val AEROBIC_CTL_POINTS = listOf(0.0 to 0.0, 15.0 to 30.0, 30.0 to 55.0, 50.0 to 75.0, 70.0 to 90.0, 90.0 to 100.0)
+        /** Aerobico, potenza/peso: FTP / ultimo peso (W/kg). 3 W/kg = buon amatore, 4 = molto forte, 5 = élite. */
+        val WATT_PER_KG_POINTS = listOf(1.5 to 10.0, 2.5 to 40.0, 3.0 to 55.0, 3.5 to 70.0, 4.0 to 85.0, 4.5 to 95.0, 5.0 to 100.0)
+        const val W_AEROBIC_CTL = 0.6
+        const val W_WATT_PER_KG = 0.4
+
+        /**
+         * Palestra, costanza: CTL del solo carico di forza (session-RPE). Una seduta da 60' a RPE 7 a settimana
+         * ≈ 7, due ≈ 14, tre ≈ 20.
+         */
+        val STRENGTH_CTL_POINTS = listOf(0.0 to 0.0, 4.0 to 25.0, 8.0 to 45.0, 14.0 to 65.0, 20.0 to 80.0, 28.0 to 95.0, 35.0 to 100.0)
+        /** Palestra, progressi: variazione media del 1RM stimato (ultime 4 settimane contro le 4 prima). */
+        val PROGRESS_POINTS = listOf(-0.10 to 20.0, -0.05 to 40.0, 0.0 to 60.0, 0.05 to 80.0, 0.10 to 100.0)
+        const val W_STRENGTH_CTL = 0.6
+        const val W_PROGRESS = 0.4
+        /** Finestra dei progressi (giorni): si confronta il miglior 1RM di questa finestra con quello della precedente. */
+        const val PROGRESS_WINDOW_DAYS = 28L
+        /** Oltre queste ripetizioni la formula di Epley sovrastima: le serie più lunghe non contano per il 1RM. */
+        const val MAX_REPS_FOR_1RM = 12
+        /** Andamento: confronto con il livello di questi giorni fa. */
+        const val TREND_DAYS = 28L
     }
 
     /** Prontezza: vedi Readiness.kt. Pesi dei componenti (si ridistribuiscono se manca un dato). */

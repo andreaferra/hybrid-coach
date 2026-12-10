@@ -150,6 +150,7 @@ fun withComputedLoad(a: ActivityItem, profile: LoadProfile): ActivityItem {
  *   CTL = media esponenziale del carico giornaliero su 42 giorni (forma)
  *   ATL = media esponenziale su 7 giorni (fatica)
  *   TSB = CTL - ATL (freschezza: negativo = affaticato)
+ *   forma aerobica / forma di forza = la stessa CTL calcolata solo sugli sport aerobici o solo sulla forza
  *   fatica muscolare = media esponenziale del SOLO carico di forza su 3,5 giorni: la fatica
  *   neuromuscolare non è uguale a quella aerobica e si smaltisce più in fretta (serve alla prontezza)
  * Ogni media esponenziale: valore += (carico del giorno − valore) × (1 − e^(−1/costante)).
@@ -173,6 +174,9 @@ data class LoadPoint(
     val ctl: Double,
     val strength: Double = 0.0,
     val muscleAtl: Double = 0.0,
+    /** Forma (CTL, 42 gg) dei soli sport aerobici e della sola forza: servono al livello di forma (Fitness.kt). */
+    val enduranceCtl: Double = 0.0,
+    val strengthCtl: Double = 0.0,
 ) {
     val tsb get() = ctl - atl
 }
@@ -271,8 +275,20 @@ fun dailyLoads(activities: List<ActivityItem>, gym: List<GymEntry>): Map<LocalDa
 }
 
 /**
+ * Punto di partenza di una CTL quando non c'è un valore della fonte: media del carico giornaliero nella
+ * finestra, come se prima fosse andata allo stesso modo. Partire da zero sottostimerebbe la forma di
+ * un quarto anche dopo 8 settimane (la costante è 42 giorni).
+ */
+fun steadyCtlSeed(daily: Map<LocalDate, DayLoad>, from: LocalDate, to: LocalDate, value: (DayLoad) -> Double): Double {
+    val days = java.time.temporal.ChronoUnit.DAYS.between(from, to) + 1
+    if (days <= 0) return 0.0
+    return daily.filterKeys { !it.isBefore(from) && !it.isAfter(to) }.values.sumOf(value) / days
+}
+
+/**
  * Fatica e forma giorno per giorno da [from] a [to]. [seedAtl]/[seedCtl]: valori del giorno prima
- * di [from] (es. da Intervals, solo bici) per non partire da zero.
+ * di [from] (es. da Intervals, solo bici) per non partire da zero. [seedEnduranceCtl]/[seedStrengthCtl]:
+ * punto di partenza delle forme per disciplina (vedi [steadyCtlSeed]).
  */
 fun loadSeries(
     daily: Map<LocalDate, DayLoad>,
@@ -280,6 +296,8 @@ fun loadSeries(
     to: LocalDate,
     seedAtl: Double = 0.0,
     seedCtl: Double = 0.0,
+    seedEnduranceCtl: Double = seedCtl,
+    seedStrengthCtl: Double = 0.0,
 ): List<LoadPoint> {
     val kAtl = 1 - exp(-1.0 / CoachConfig.Pmc.ATL_DAYS)
     val kCtl = 1 - exp(-1.0 / CoachConfig.Pmc.CTL_DAYS)
@@ -287,6 +305,8 @@ fun loadSeries(
     var atl = seedAtl
     var ctl = seedCtl
     var muscle = 0.0 // Intervals non conosce la palestra: si parte da zero (8 settimane bastano ad azzerare l'errore)
+    var endCtl = seedEnduranceCtl
+    var strCtl = seedStrengthCtl
     val out = mutableListOf<LoadPoint>()
     var d = from
     while (!d.isAfter(to)) {
@@ -295,7 +315,9 @@ fun loadSeries(
         atl += (load - atl) * kAtl
         ctl += (load - ctl) * kCtl
         muscle += (strength - muscle) * kMuscle
-        out += LoadPoint(d, load, atl, ctl, strength, muscle)
+        endCtl += ((daily[d]?.endurance ?: 0.0) - endCtl) * kCtl
+        strCtl += (strength - strCtl) * kCtl
+        out += LoadPoint(d, load, atl, ctl, strength, muscle, endCtl, strCtl)
         d = d.plusDays(1)
     }
     return out
