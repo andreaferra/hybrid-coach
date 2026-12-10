@@ -131,6 +131,12 @@ object Help {
             "sonno di ogni notte con questo valore: al bisogno o oltre il punteggio della durata è pieno, all'80% vale metà.\n\n" +
             "Vuoto = 7,5 ore. Valori accettati: 5-11 ore, con la virgola (es. 7,5).",
     )
+    val EXPORT_GOAL = HelpText(
+        "Obiettivo",
+        "Senza obiettivo l'AI può solo commentare i numeri. Scrivi cosa vuoi ottenere e per quando " +
+            "(es. \"granfondo di 120 km a maggio\", \"perdere 3 kg mantenendo la forza\"). " +
+            "Si salva nelle impostazioni (riquadro Obiettivo) e si usa per tutti gli export.",
+    )
     val MAX_HR = HelpText(
         "FC massima (bpm)",
         "La frequenza cardiaca più alta che hai registrato in uno sforzo massimale (es. fine di una salita a tutta, " +
@@ -149,6 +155,9 @@ object Help {
             "blocco di allenamento meglio 28.\n" +
             "• Condividi: apre il menù di Android per inviarlo a un'app.\n" +
             "• Copia: lo mette negli appunti da incollare.\n\n" +
+            "Include anche FTP e FC di soglia usate, IF di ogni uscita in bici, RPE, serie e volume della palestra, " +
+            "baseline di HRV e FC a riposo con il trend, e un avviso se il peso è vecchio. I dati mancanti sono scritti " +
+            "\"n.d.\", diversi dallo zero. Se l'obiettivo non è impostato, te lo chiede prima.\n\n" +
             "API key, token e password non sono mai inclusi.",
     )
     val EXPORT_QUESTION = HelpText(

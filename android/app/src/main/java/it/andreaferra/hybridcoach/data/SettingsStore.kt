@@ -89,6 +89,11 @@ class SettingsStore(private val context: Context) {
         }
     }
 
+    /** Solo l'obiettivo (chiesto prima dell'export se manca). */
+    suspend fun saveGoal(goal: String) {
+        context.dataStore.edit { it[Keys.goal] = goal.trim() }
+    }
+
     /** Ripristino da backup: riempie solo i campi ancora vuoti, senza toccare quelli già impostati. */
     suspend fun restoreIfEmpty(athleteId: String, goal: String, myWhooshEmail: String, ftpW: Int? = null, maxHr: Int? = null) {
         context.dataStore.edit {

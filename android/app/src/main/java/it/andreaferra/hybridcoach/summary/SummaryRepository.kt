@@ -260,6 +260,7 @@ class SummaryRepository(
                     "${e.exercise} ${e.sets}x${e.reps}" + (e.weightKg?.let { " @ $it kg" } ?: "")
                 } + hevyLinesByDay[d].orEmpty(),
                 recovery = recoveryAllByDay[d],
+                appGym = gymDayInfo(gymByDay[d].orEmpty()),
             )
         }
 
@@ -295,6 +296,22 @@ class SummaryRepository(
             ReadinessPoint(d, readinessFor(d)?.score)
         }
 
+        // Parametri effettivamente usati (per l'export): profilo, altrimenti Intervals
+        val intervalsFtp = intervalsActs.firstNotNullOfOrNull { it.ftp }
+        val intervalsMaxHr = intervalsActs.firstNotNullOfOrNull { it.athleteMaxHr }
+        val usedMaxHr = s.maxHr ?: intervalsMaxHr
+        val usedRestHr = profile.restHr ?: intervalsActs.firstNotNullOfOrNull { it.restingHr }
+        val params = CalcParams(
+            ftpW = s.ftpW ?: intervalsFtp,
+            ftpFromProfile = s.ftpW != null,
+            maxHr = usedMaxHr,
+            maxHrFromProfile = s.maxHr != null,
+            restHr = usedRestHr,
+            thresholdHr = if (usedMaxHr != null && usedRestHr != null && usedMaxHr > usedRestHr) thresholdHr(usedMaxHr, usedRestHr) else null,
+            sleepNeedH = sleepNeed,
+        )
+        val todayWindow = (CoachConfig.Readiness.BASELINE_DAYS.toLong() downTo 0L).map { today.minusDays(it) }
+
         val lastWeek = today.minusDays(6)
         val week = activitiesWithLoad.filter { !it.date.isBefore(lastWeek) }
         val enduranceWeek = week.filter { it.kind.endurance }
@@ -320,6 +337,9 @@ class SummaryRepository(
                 today,
             ),
             lastNight = runCatching { health.lastNight(granted) }.getOrNull(),
+            params = params,
+            hrvBaseline = hrvStatus(todayWindow.map { recoveryAllByDay[it]?.hrvMs })?.let(::hrvBaselineInfo),
+            rhrBaseline = restingHrStatus(todayWindow.map { recoveryAllByDay[it]?.restingHr?.toDouble() })?.let(::rhrBaselineInfo),
         )
     }
 

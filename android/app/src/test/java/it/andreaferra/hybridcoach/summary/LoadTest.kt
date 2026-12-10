@@ -77,6 +77,14 @@ class LoadTest {
         assertEquals(LoadBasis.RPE, manual.loadBasis)
     }
 
+    @Test
+    fun `IF della bici e FC di soglia usate`() {
+        val a = withComputedLoad(item(ActivityKind.RIDE, np = 200), profile)
+        assertEquals(0.8, a.intensityFactor!!, 0.001) // 200 / 250
+        assertNull(withComputedLoad(item(ActivityKind.RIDE, hr = 140), profile).intensityFactor) // da cardio: niente IF
+        assertEquals(166, thresholdHr(185, 55)) // 55 + 0,85 × 130 = 165,5
+    }
+
     // ── Forza: session-RPE ──
 
     @Test

@@ -8,6 +8,22 @@ package it.andreaferra.hybridcoach.summary
  */
 object CoachConfig {
 
+    /**
+     * Versione delle formule. I carichi non sono salvati nel DB (si ricalcolano sempre da 8 settimane di dati
+     * grezzi e da 74 giorni di recupero), ma il riepilogo in cache e il widget contengono valori già calcolati:
+     * quando cambia una formula si incrementa questo numero e la cache con una versione diversa si scarta
+     * (migrazione di SummaryCache), così tutto lo storico mostrato viene ricalcolato con le regole nuove.
+     *   1 = formule fino a dicembre 2026 (nessuna versione salvata = 0/1)
+     *   2 = doppioni per sovrapposizione, session-RPE, prontezza su baseline 60 gg, export esteso
+     */
+    const val FORMULA_VERSION = 2
+
+    /** Export per AI: vedi ExportFormatter.kt. */
+    object Export {
+        /** Dopo quanti giorni l'ultimo peso è considerato vecchio (avviso nell'export). */
+        const val WEIGHT_STALE_DAYS = 14
+    }
+
     /** Doppioni: vedi Dedup.kt. */
     object Dedup {
         /** Due sedute senza durata nota sono la stessa se iniziano entro questo intervallo (minuti). */

@@ -101,6 +101,8 @@ class ExportViewModel(private val c: AppContainer) : ViewModel() {
         /** [text] pronto: la UI lo condivide o lo copia, poi chiama [consumed]. */
         data class Ready(val text: String, val share: Boolean) : ExportState
         data class Error(val message: String) : ExportState
+        /** Obiettivo non impostato: la UI lo chiede e poi chiama [saveGoalAndExport] (o [consumed] per annullare). */
+        data class NeedsGoal(val days: Int, val question: String, val share: Boolean) : ExportState
     }
 
     private val _state = MutableStateFlow<ExportState>(ExportState.Idle)
@@ -111,6 +113,11 @@ class ExportViewModel(private val c: AppContainer) : ViewModel() {
         if (_state.value is ExportState.Working) return
         _state.value = ExportState.Working
         viewModelScope.launch {
+            // Senza obiettivo l'analisi dell'AI è generica: prima si chiede all'utente
+            if (c.settings.current().goal.isBlank()) {
+                _state.value = ExportState.NeedsGoal(days, question, share)
+                return@launch
+            }
             _state.value = runCatching {
                 val summary = c.summary.build(days)
                 exportMarkdown(summary, c.settings.current().goal, LocalDate.now(), question)
@@ -120,6 +127,17 @@ class ExportViewModel(private val c: AppContainer) : ViewModel() {
 
     fun consumed() {
         _state.value = ExportState.Idle
+    }
+
+    /** Salva l'obiettivo inserito nella finestra e riprende l'export interrotto. */
+    fun saveGoalAndExport(goal: String) {
+        val pending = _state.value as? ExportState.NeedsGoal ?: return
+        if (goal.isBlank()) return
+        viewModelScope.launch {
+            c.settings.saveGoal(goal)
+            _state.value = ExportState.Idle
+            export(pending.days, pending.question, pending.share)
+        }
     }
 }
 

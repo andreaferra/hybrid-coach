@@ -50,6 +50,9 @@ fun powerLoad(durationSec: Int, powerW: Int, ftpW: Int): Int {
     return (durationSec / 3600.0 * intensity * intensity * 100).roundToInt()
 }
 
+/** FC di soglia usata dall'hrTSS: FC riposo + 85% della riserva (FC max − FC riposo). */
+fun thresholdHr(maxHr: Int, restHr: Int): Int = (restHr + CoachConfig.Load.THRESHOLD_HRR * (maxHr - restHr)).roundToInt()
+
 /** hrTSS: TRIMP della seduta diviso il TRIMP di un'ora alla soglia, × 100. Null se i dati non hanno senso. */
 fun hrLoad(durationSec: Int, avgHr: Int, maxHr: Int, restHr: Int): Int? {
     if (maxHr <= restHr || avgHr <= restHr) return null
@@ -126,7 +129,10 @@ fun withComputedLoad(a: ActivityItem, profile: LoadProfile): ActivityItem {
         )
     }
 
-    byPower()?.let { return a.copy(load = it, loadBasis = LoadBasis.POWER, loadEstimated = false) }
+    byPower()?.let {
+        val w = a.normalizedW ?: a.avgW!!
+        return a.copy(load = it, loadBasis = LoadBasis.POWER, loadEstimated = false, intensityFactor = w.toDouble() / ftp!!)
+    }
     byHr()?.let { return a.copy(load = it, loadBasis = LoadBasis.HR, loadEstimated = false) }
     // Nessun dato per calcolarlo: si tiene quello che c'era (RPE per le manuali, Intervals per le altre)
     return when {
@@ -202,15 +208,28 @@ fun appGymSession(entries: List<GymEntry>): AppGymSession? {
     )
 }
 
+/** Palestra dell'app di un giorno con il carico già calcolato (per UI ed export). */
+@Serializable
+data class GymDayInfo(
+    val sets: Int,
+    val volumeKg: Double?,
+    val durationMin: Int,
+    val rpe: Double,
+    val rpeEstimated: Boolean,
+    val load: Double,
+)
+
 /**
  * Carico della palestra dell'app in un giorno: session-RPE con durata = serie × 3 min e RPE medio
  * (se manca, stimato dal numero di serie).
  */
-fun gymLoad(entries: List<GymEntry>): Double {
-    val g = appGymSession(entries) ?: return 0.0
+fun gymDayInfo(entries: List<GymEntry>): GymDayInfo? {
+    val g = appGymSession(entries) ?: return null
     val rpe = g.rpe ?: estimateStrengthRpe(null, null, null, g.sets) ?: CoachConfig.Gym.FALLBACK_RPE
-    return sessionRpeLoad(g.durationMin.toDouble(), rpe)
+    return GymDayInfo(g.sets, g.volumeKg, g.durationMin, rpe, g.rpe == null, sessionRpeLoad(g.durationMin.toDouble(), rpe))
 }
+
+fun gymLoad(entries: List<GymEntry>): Double = gymDayInfo(entries)?.load ?: 0.0
 
 /**
  * Se nello stesso giorno c'è una seduta di forza dall'orologio/Intervals e la palestra registrata nell'app,

@@ -157,6 +157,32 @@ fun hrvStatus(hrvMs: List<Double?>): MarkerStatus? =
 fun restingHrStatus(rhr: List<Double?>): MarkerStatus? =
     markerStatus(rhr.map { v -> v?.takeIf { it > 0 } }, CoachConfig.Readiness.MIN_SD_RHR)
 
+/**
+ * Baseline in unità leggibili (ms per l'HRV, bpm per la FC) per UI ed export:
+ * media, range normale (media ± 1 DS), media degli ultimi 7 giorni e dei 28 precedenti, valore di oggi.
+ */
+@Serializable
+data class BaselineInfo(
+    val mean: Double,
+    val low: Double,
+    val high: Double,
+    val recent7: Double,
+    val previous28: Double?,
+    val today: Double?,
+    val days: Int,
+)
+
+/** HRV: si torna dai logaritmi ai ms (la media è geometrica, il range è asimmetrico come la distribuzione). */
+fun hrvBaselineInfo(s: MarkerStatus) = BaselineInfo(
+    mean = exp(s.baseline.mean), low = exp(s.baseline.mean - s.baseline.sd), high = exp(s.baseline.mean + s.baseline.sd),
+    recent7 = exp(s.recent), previous28 = s.previous?.let { exp(it) }, today = s.today?.let { exp(it) }, days = s.baseline.n,
+)
+
+fun rhrBaselineInfo(s: MarkerStatus) = BaselineInfo(
+    mean = s.baseline.mean, low = s.baseline.mean - s.baseline.sd, high = s.baseline.mean + s.baseline.sd,
+    recent7 = s.recent, previous28 = s.previous, today = s.today, days = s.baseline.n,
+)
+
 /** Da deviazioni standard a punteggio (Z_SCORE_POINTS): alla baseline 75. */
 fun zScoreToPoints(z: Double): Double = interpolate(z, CoachConfig.Readiness.Z_SCORE_POINTS)
 

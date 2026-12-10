@@ -69,6 +69,8 @@ data class ActivityItem(
     val rpe: Int? = null,
     /** Tempo nelle tre fasce di intensità (aerobica bassa/alta, anaerobica): vedi Zones.kt. */
     val zones: IntensitySplit? = null,
+    /** Bici con potenza: IF = potenza (NP o media) / FTP usata per il carico. */
+    val intensityFactor: Double? = null,
     /** Serie allenanti (forza: Hevy o palestra dell'app). */
     val sets: Int? = null,
     /** Volume della seduta di forza: somma di kg × ripetizioni delle serie allenanti. */

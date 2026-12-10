@@ -22,6 +22,8 @@ data class DaySummary(
     /** Esercizi di palestra registrati nell'app. */
     val gym: List<String>,
     val recovery: DailyRecovery?,
+    /** Palestra registrata nell'app quel giorno (serie, volume, RPE, carico); null se non c'è. */
+    val appGym: GymDayInfo? = null,
 )
 
 @Serializable
@@ -54,6 +56,26 @@ data class Summary(
     val zoneWeeks: List<ZoneWeek> = emptyList(),
     /** La notte appena passata con le fasi del sonno (per il grafico). */
     val lastNight: SleepNight? = null,
+    /** Parametri usati nei calcoli (FTP, FC max, riposo, soglia, bisogno di sonno). */
+    val params: CalcParams? = null,
+    /** Baseline di oggi (60 gg) e trend 7 vs 28 gg di HRV e FC a riposo. */
+    val hrvBaseline: BaselineInfo? = null,
+    val rhrBaseline: BaselineInfo? = null,
+)
+
+/**
+ * Parametri dell'atleta effettivamente usati. [ftpFromProfile]/[maxHrFromProfile]: true = Profilo atleta,
+ * false = valore di Intervals. [thresholdHr] = FC riposo + 85% della riserva (soglia dell'hrTSS).
+ */
+@Serializable
+data class CalcParams(
+    val ftpW: Int? = null,
+    val ftpFromProfile: Boolean = false,
+    val maxHr: Int? = null,
+    val maxHrFromProfile: Boolean = false,
+    val restHr: Int? = null,
+    val thresholdHr: Int? = null,
+    val sleepNeedH: Double = CoachConfig.Sleep.DEFAULT_NEED_H,
 )
 
 @Serializable
