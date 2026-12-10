@@ -297,18 +297,22 @@ object Help {
             "e scende in fretta con il riposo."
     )
     val FITNESS_CARD = HelpText(
-        "Livello di forma",
-        "Quanto sei allenato in ciascuna disciplina, da 0 a 100. È diverso dalla prontezza: la prontezza dice se oggi " +
-            "sei riposato, il livello di forma cambia lentamente, nell'arco di settimane.\n\n" +
-            "Sotto ogni punteggio l'andamento: quanto è cambiato rispetto a 4 settimane fa per effetto della costanza " +
-            "(forma su 42 giorni)."
+        "Stato di forma",
+        "Quanto ti stai allenando bene, nell'arco di settimane. È diverso dalla prontezza, che dice se oggi sei riposato.\n\n" +
+            "Sport aerobici: lo stato dell'allenamento, con la stessa logica del Training Status di Garmin (tocca ⓘ accanto all'etichetta).\n" +
+            "Palestra: un livello 0-100 da costanza e progressi, con l'andamento a 4 settimane."
     )
-    val FITNESS_AEROBIC = HelpText(
-        "Livello aerobico",
-        "• Forma aerobica (60%): la forma (CTL, media del carico su 42 giorni) dei soli sport aerobici. " +
-            "30 ≈ 3-4 uscite tranquille a settimana (55 punti), 50 ≈ 6-8 ore a settimana (75), 70 o più = molto allenato (90).\n" +
-            "• Potenza/peso (40%): FTP divisa per l'ultimo peso. 3 W/kg = 55 punti, 4 W/kg = 85, 5 W/kg = 100. " +
-            "Senza FTP o peso conta solo la forma aerobica."
+    val TRAINING_STATUS = HelpText(
+        "Stato dell'allenamento",
+        "Riproduce la logica del Training Status di Garmin con i dati dell'app (il valore di Garmin non si può leggere).\n\n" +
+            "Fattori: VO2max di Garmin (via Intervals) e il suo trend su 4 settimane, stato HRV (media 7 giorni contro la tua " +
+            "norma di 60 giorni), carico acuto (somma 7 giorni; fatica/forma sotto 0,8 basso, fino a 1,3 ottimale, oltre 1,5 " +
+            "molto alto) e Load Focus (come si divide il carico aerobico delle ultime 4 settimane: range ottimali aerobico basso " +
+            "55-75%, alto 20-35%, anaerobico 5-15%).\n\n" +
+            "Stato, nell'ordine: HRV bassa o sbilanciata → Sbilanciato; carico molto alto → Overreaching; forma calata di un quarto " +
+            "con carico basso → Detraining; carico basso → Recupero; carico in calo dopo aver costruito la forma → Picco; " +
+            "poi dal VO2max: in aumento → Produttivo, in calo → Improduttivo, stabile → Mantenimento. " +
+            "Senza VO2max lo stato è al massimo Mantenimento."
     )
     val FITNESS_STRENGTH = HelpText(
         "Livello palestra",

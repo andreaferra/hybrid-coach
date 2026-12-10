@@ -11,35 +11,6 @@ class FitnessTest {
 
     private val today = LocalDate.of(2026, 12, 10)
 
-    // ── Aerobico ──
-
-    @Test
-    fun `aerobico - forma aerobica e potenza peso con i loro pesi`() {
-        assertEquals(55.0, aerobicCtlScore(30.0), 0.01)
-        assertEquals(75.0, aerobicCtlScore(50.0), 0.01)
-        assertEquals(55.0, wattPerKgScore(258, 86.0), 0.01) // 3,0 W/kg
-        // 0,6 × 75 + 0,4 × 55 = 67
-        val f = aerobicFitness(50.0, 258, 86.0)
-        assertEquals(67, f.score)
-        assertEquals(listOf("Forma aerobica", "Potenza/peso"), f.components.map { it.name })
-        assertTrue(f.components[1].detail.startsWith("3,0 W/kg"))
-    }
-
-    @Test
-    fun `aerobico senza FTP o peso conta solo la forma`() {
-        assertEquals(75, aerobicFitness(50.0, null, 86.0).score)
-        assertEquals(75, aerobicFitness(50.0, 258, null).score)
-        assertEquals(1, aerobicFitness(50.0, null, null).components.size)
-    }
-
-    @Test
-    fun `andamento - differenza dovuta alla CTL di 4 settimane fa`() {
-        // CTL da 30 (55 punti) a 50 (75 punti): solo forma → +20; con W/kg il peso 0,6 → +12
-        assertEquals(20, aerobicFitness(50.0, null, null, ctlBefore = 30.0).trend)
-        assertEquals(12, aerobicFitness(50.0, 258, 86.0, ctlBefore = 30.0).trend)
-        assertNull(aerobicFitness(50.0, null, null).trend)
-    }
-
     // ── Palestra ──
 
     private fun entry(daysAgo: Long, exercise: String, kg: Double?, reps: Int) =

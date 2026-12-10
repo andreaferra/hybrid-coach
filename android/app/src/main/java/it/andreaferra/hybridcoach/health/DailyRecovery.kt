@@ -19,4 +19,6 @@ data class DailyRecovery(
     val deviceSleepScore: Double? = null,
     /** Prontezza dell'orologio dal benessere Intervals (Garmin Training Readiness, se Intervals la riceve). */
     val deviceReadiness: Int? = null,
+    /** VO2max dell'orologio (Garmin via Intervals). */
+    val vo2max: Double? = null,
 )

@@ -139,15 +139,14 @@ class ExportFormatterTest {
     }
 
     @Test
-    fun `livello di forma aerobico e palestra`() {
-        val md = exportMarkdown(
-            summary(emptyList()).copy(
-                aerobicFitness = aerobicFitness(50.0, 258, 86.0, ctlBefore = 30.0),
-                strengthFitness = strengthFitness(14.0, null),
-            ),
-            "x", today,
-        )
-        assertTrue(md, md.contains("| Aerobico | 67 | +12 | Forma aerobica 75 (CTL aerobica 50 (42 gg)); Potenza/peso 55 (3,0 W/kg"))
-        assertTrue(md, md.contains("| Palestra | 65 | n.d. | Costanza 65"))
+    fun `stato dell'allenamento e livello palestra`() {
+        val ts = trainingStatus(
+            hrv = null, atl = 30.0, ctl = 50.0, ctlBefore = 50.0, acute7 = 123.0, vo2Today = 46.0, vo2Trend = 0, focus = null,
+        )!!
+        val md = exportMarkdown(summary(emptyList()).copy(trainingStatus = ts, strengthFitness = strengthFitness(14.0, null)), "x", today)
+        assertTrue(md, md.contains("## Stato dell'allenamento (sport aerobici): Recupero"))
+        assertTrue(md, md.contains("- VO2max: 46 = stabile"))
+        assertTrue(md, md.contains("- Carico acuto: 123 (7 gg) — Basso, ATL/CTL 0,6"))
+        assertTrue(md, md.contains("## Livello di forma palestra: 65/100"))
     }
 }

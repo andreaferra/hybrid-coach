@@ -8,10 +8,10 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /*
- * Livello di forma per disciplina, 0-100: quanto sei allenato (non quanto sei riposato: quello è la prontezza).
+ * Livello di forma della palestra, 0-100: quanto sei allenato (non quanto sei riposato: quello è la prontezza).
+ * Per gli sport aerobici c'è lo stato dell'allenamento (TrainingStatus.kt), sul modello di Garmin.
  * Funzioni pure: testate in FitnessTest. Costanti in CoachConfig.Fitness.
  *
- * Aerobico = forma aerobica (CTL dei soli sport aerobici) 60% + potenza/peso (FTP / kg) 40%.
  * Palestra = costanza (CTL della sola forza) 60% + progressi del 1RM stimato (4 settimane contro le 4 prima) 40%.
  * Se un componente manca (FTP o peso assenti, nessun esercizio ripetuto nelle due finestre) il suo peso
  * passa all'altro. Andamento = punteggio di oggi − punteggio con la CTL di 28 giorni fa (gli altri componenti
@@ -31,32 +31,6 @@ private fun pct(v: Double) = (if (v >= 0) "+" else "−") + "${(abs(v) * 100).ro
 
 /** Media pesata dei componenti presenti (punteggio, peso). */
 private fun weighted(parts: List<Pair<Double, Double>>): Double = parts.sumOf { it.first * it.second } / parts.sumOf { it.second }
-
-// ── Aerobico ──────────────────────────────────────────────────────────────
-
-fun aerobicCtlScore(ctl: Double): Double = interpolate(ctl, CoachConfig.Fitness.AEROBIC_CTL_POINTS)
-
-fun wattPerKgScore(ftpW: Int, weightKg: Double): Double = interpolate(ftpW / weightKg, CoachConfig.Fitness.WATT_PER_KG_POINTS)
-
-/**
- * Livello aerobico da [enduranceCtl] (oggi) e, se ci sono, FTP e peso. [ctlBefore]: CTL aerobica di 28 giorni fa,
- * per l'andamento.
- */
-fun aerobicFitness(enduranceCtl: Double, ftpW: Int?, weightKg: Double?, ctlBefore: Double? = null): FitnessScore {
-    val f = CoachConfig.Fitness
-    val ctlScore = aerobicCtlScore(enduranceCtl)
-    val wkg = if (ftpW != null && ftpW > 0 && weightKg != null && weightKg > 0) wattPerKgScore(ftpW, weightKg) else null
-    val components = buildList {
-        add(ReadinessComponent("Forma aerobica", ctlScore.roundToInt(), f.W_AEROBIC_CTL, "CTL aerobica ${enduranceCtl.roundToInt()} (42 gg)"))
-        if (wkg != null) add(ReadinessComponent("Potenza/peso", wkg.roundToInt(), f.W_WATT_PER_KG, "${fmt1(ftpW!! / weightKg!!)} W/kg (FTP $ftpW W, ${fmt1(weightKg)} kg)"))
-    }
-    fun total(ctlS: Double) = weighted(listOfNotNull(ctlS to f.W_AEROBIC_CTL, wkg?.let { it to f.W_WATT_PER_KG }))
-    val score = total(ctlScore)
-    return FitnessScore(
-        score.roundToInt(), components,
-        trend = ctlBefore?.let { (score - total(aerobicCtlScore(it))).roundToInt() },
-    )
-}
 
 // ── Palestra ──────────────────────────────────────────────────────────────
 

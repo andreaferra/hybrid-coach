@@ -76,6 +76,8 @@ data class IntervalsWellness(
     val sleepSecs: Int? = null,
     /** Punteggio del sonno dell'orologio (Garmin, 0-100). */
     val sleepScore: Double? = null,
+    /** VO2max dell'orologio (Garmin), ml/kg/min. */
+    val vo2max: Double? = null,
     /** Prontezza scritta nel benessere Intervals (da Garmin o a mano): solo per confronto, se c'è. */
     val readiness: Double? = null,
     /** Peso in kg (da Garmin o inserito su Intervals). */

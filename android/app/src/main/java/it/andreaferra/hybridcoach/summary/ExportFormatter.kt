@@ -73,16 +73,18 @@ fun exportMarkdown(summary: Summary, goal: String, generatedOn: LocalDate, quest
     }
     appendLine()
 
-    if (summary.aerobicFitness != null || summary.strengthFitness != null) {
-        appendLine("## Livello di forma (0-100)")
-        appendLine("Quanto sono allenato in ogni disciplina (non quanto sono riposato). Andamento = variazione in 4 settimane per effetto della costanza.")
+    summary.trainingStatus?.let { ts ->
+        appendLine("## Stato dell'allenamento (sport aerobici): ${ts.state.label}")
+        appendLine("Calcolato dall'app con la logica del Training Status di Garmin. ${ts.reason}")
         appendLine()
-        appendLine("| Disciplina | Punteggio | Andamento 4 sett. | Componenti |")
-        appendLine("|---|---|---|---|")
-        listOfNotNull(summary.aerobicFitness?.let { "Aerobico" to it }, summary.strengthFitness?.let { "Palestra" to it }).forEach { (name, f) ->
-            val trend = f.trend?.let { if (it > 0) "+$it" else "$it" } ?: MISSING
-            appendLine("| $name | ${f.score} | $trend | ${f.components.joinToString("; ") { "${it.name} ${it.score} (${it.detail})" }.cell()} |")
-        }
+        ts.factors.forEach { (name, value) -> appendLine("- $name: $value") }
+        if (ts.withoutVo2max) appendLine("- Nota: VO2max non disponibile, stato stimato solo da HRV e carico.")
+        appendLine()
+    }
+
+    summary.strengthFitness?.let { f ->
+        appendLine("## Livello di forma palestra: ${f.score}/100" + (f.trend?.let { " (${if (it > 0) "+$it" else "$it"} in 4 settimane)" } ?: ""))
+        f.components.forEach { appendLine("- ${it.name} ${it.score}: ${it.detail}") }
         appendLine()
     }
 

@@ -17,8 +17,9 @@ object CoachConfig {
      *   2 = doppioni per sovrapposizione, session-RPE, prontezza su baseline 60 gg, export esteso
      *   3 = livello di forma aerobico e palestra (CTL separati per disciplina)
      *   4 = prontezza con fattori limitanti e punteggio del sonno dell'orologio
+     *   5 = stato dell'allenamento aerobico come Garmin (al posto del punteggio aerobico)
      */
-    const val FORMULA_VERSION = 4
+    const val FORMULA_VERSION = 5
 
     /** Export per AI: vedi ExportFormatter.kt. */
     object Export {
@@ -103,16 +104,6 @@ object CoachConfig {
      */
     object Fitness {
         /**
-         * Aerobico, forma cronica: CTL dei soli sport aerobici (media del carico su 42 gg).
-         * Riferimenti amatoriali: ~30 = 3-4 uscite tranquille a settimana, ~50 = 6-8 h/settimana, 70+ = molto allenato.
-         */
-        val AEROBIC_CTL_POINTS = listOf(0.0 to 0.0, 15.0 to 30.0, 30.0 to 55.0, 50.0 to 75.0, 70.0 to 90.0, 90.0 to 100.0)
-        /** Aerobico, potenza/peso: FTP / ultimo peso (W/kg). 3 W/kg = buon amatore, 4 = molto forte, 5 = élite. */
-        val WATT_PER_KG_POINTS = listOf(1.5 to 10.0, 2.5 to 40.0, 3.0 to 55.0, 3.5 to 70.0, 4.0 to 85.0, 4.5 to 95.0, 5.0 to 100.0)
-        const val W_AEROBIC_CTL = 0.6
-        const val W_WATT_PER_KG = 0.4
-
-        /**
          * Palestra, costanza: CTL del solo carico di forza (session-RPE). Una seduta da 60' a RPE 7 a settimana
          * ≈ 7, due ≈ 14, tre ≈ 20.
          */
@@ -127,6 +118,31 @@ object CoachConfig {
         const val MAX_REPS_FOR_1RM = 12
         /** Andamento: confronto con il livello di questi giorni fa. */
         const val TREND_DAYS = 28L
+    }
+
+    /**
+     * Stato dell'allenamento aerobico, sulla logica del Training Status di Garmin: vedi TrainingStatus.kt.
+     */
+    object TrainingStatus {
+        /** Carico acuto (ATL) / forma (CTL): sotto 0,8 basso, fino a 1,3 ottimale, fino a 1,5 alto, oltre molto alto. */
+        const val RATIO_LOW = 0.8
+        const val RATIO_HIGH = 1.3
+        const val RATIO_VERY_HIGH = 1.5
+        /** Picco: carico in calo (rapporto tra 0,8 e 0,95) dopo aver costruito la forma. */
+        const val RATIO_PEAK_MAX = 0.95
+        /** Detraining: forma scesa sotto il 75% di quella di 4 settimane fa, con carico basso. */
+        const val DETRAINING_CTL_FRACTION = 0.75
+        /** HRV: sotto la baseline di oltre 1 DS = "Bassa" (Garmin: stato HRV basso); tra 0,5 e 1 DS o sopra +1 = "Sbilanciata". */
+        const val HRV_LOW_Z = -1.0
+        const val HRV_UNBALANCED_Z = 0.5
+        /** VO2max: variazione (media ultimi 7 gg contro media di 4-5 settimane fa) che conta come aumento/calo. */
+        const val VO2_CHANGE = 1.0
+        const val VO2_TREND_DAYS = 28L
+        /** Load Focus: ultime 4 settimane; quota del carico aerobico per fascia, range ottimali. */
+        const val FOCUS_DAYS = 28L
+        val FOCUS_LOW_RANGE = 0.55..0.75
+        val FOCUS_HIGH_RANGE = 0.20..0.35
+        val FOCUS_ANAEROBIC_RANGE = 0.05..0.15
     }
 
     /** Prontezza: vedi Readiness.kt. Pesi dei componenti (si ridistribuiscono se manca un dato). */

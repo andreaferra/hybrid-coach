@@ -56,6 +56,7 @@ import it.andreaferra.hybridcoach.summary.ActivityKind
 import it.andreaferra.hybridcoach.summary.ActivitySource
 import it.andreaferra.hybridcoach.summary.DaySummary
 import it.andreaferra.hybridcoach.summary.FitnessScore
+import it.andreaferra.hybridcoach.summary.TrainingState
 import it.andreaferra.hybridcoach.summary.Summary
 import java.time.Instant
 import java.time.LocalDate
@@ -139,7 +140,7 @@ fun TodayScreen(vm: TodayViewModel, exportVm: ExportViewModel) {
             is SummaryState.Error -> item { HcCard { Text(s.message, color = MaterialTheme.colorScheme.error) } }
             is SummaryState.Ready -> {
                 s.summary.readiness?.let { r -> item { ReadinessCard(r, s.summary.readinessHistory, s.summary.days.maxByOrNull { it.date }?.recovery?.deviceReadiness) } }
-                if (s.summary.aerobicFitness != null || s.summary.strengthFitness != null) item { FitnessCard(s.summary) }
+                if (s.summary.trainingStatus != null || s.summary.strengthFitness != null) item { FitnessCard(s.summary) }
                 item { WeekCard(s.summary) }
                 if (s.summary.load.isNotEmpty()) item { LoadCard(s.summary) }
                 if (s.summary.zoneWeeks.any { it.split.totalSec > 0 }) item { ZonesCard(s.summary) }
@@ -190,19 +191,45 @@ private fun WeekCard(summary: Summary) {
     }
 }
 
-/** Livello di forma per disciplina: quanto sei allenato (diverso dalla prontezza, che dice quanto sei riposato). */
+/**
+ * Stato di forma: per gli sport aerobici lo stato dell'allenamento come Garmin (etichetta + fattori),
+ * per la palestra il livello 0-100. Diverso dalla prontezza, che dice quanto sei riposato oggi.
+ */
 @Composable
 private fun FitnessCard(summary: Summary) {
-    HcCard(title = "Livello di forma", icon = Icons.Outlined.EmojiEvents, help = Help.FITNESS_CARD) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            summary.aerobicFitness?.let { FitnessTile(it, "aerobico", HcColors.Accent, Help.FITNESS_AEROBIC, Modifier.weight(1f)) }
-            summary.strengthFitness?.let { FitnessTile(it, "palestra", HcColors.Accent2, Help.FITNESS_STRENGTH, Modifier.weight(1f)) }
+    HcCard(title = "Stato di forma", icon = Icons.Outlined.EmojiEvents, help = Help.FITNESS_CARD) {
+        summary.trainingStatus?.let { ts ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(ts.state.label, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = trainingStateColor(ts.state))
+                Spacer(Modifier.width(6.dp))
+                InfoButton(Help.TRAINING_STATUS)
+            }
+            Text(ts.reason, style = MaterialTheme.typography.bodyMedium)
+            Text(ts.state.advice, style = MaterialTheme.typography.bodySmall, color = HcColors.Muted)
+            ts.factors.forEach { (name, value) ->
+                Row(Modifier.fillMaxWidth()) {
+                    Text(name, style = MaterialTheme.typography.bodySmall, color = HcColors.Muted, modifier = Modifier.weight(0.35f))
+                    Text(value, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(0.65f))
+                }
+            }
         }
-        // Da cosa nasce ogni punteggio, una riga per componente
-        listOfNotNull(summary.aerobicFitness, summary.strengthFitness).flatMap { it.components }.forEach { c ->
-            Text("${c.name} ${c.score}: ${c.detail}", style = MaterialTheme.typography.bodySmall, color = HcColors.Muted)
+        summary.strengthFitness?.let { f ->
+            FitnessTile(f, "palestra", HcColors.Accent2, Help.FITNESS_STRENGTH, Modifier.fillMaxWidth())
+            f.components.forEach { c -> Text("${c.name} ${c.score}: ${c.detail}", style = MaterialTheme.typography.bodySmall, color = HcColors.Muted) }
         }
     }
+}
+
+/** Colori degli stati come in Garmin Connect. */
+private fun trainingStateColor(s: TrainingState): Color = when (s) {
+    TrainingState.PEAKING -> Color(0xFF9B6BFF)
+    TrainingState.PRODUCTIVE -> Color(0xFF3CC46B)
+    TrainingState.MAINTAINING -> Color(0xFFF2C744)
+    TrainingState.RECOVERY -> Color(0xFF3D8BFF)
+    TrainingState.UNPRODUCTIVE -> Color(0xFFE67E22)
+    TrainingState.STRAINED -> Color(0xFFD63AC4)
+    TrainingState.DETRAINING -> Color(0xFF9AA0A6)
+    TrainingState.OVERREACHING -> Color(0xFFFF6B5E)
 }
 
 /** Punteggio 0-100 con l'andamento a 4 settimane sotto ("+5 in 4 sett."). */

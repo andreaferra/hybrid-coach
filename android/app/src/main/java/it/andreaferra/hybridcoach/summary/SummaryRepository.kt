@@ -209,6 +209,7 @@ class SummaryRepository(
                 sleepStages = hc?.sleepStages,
                 deviceSleepScore = w?.sleepScore?.takeIf { it > 0 },
                 deviceReadiness = w?.readiness?.takeIf { it > 0 }?.roundToInt(),
+                vo2max = w?.vo2max?.takeIf { it > 0 },
             )
         }
         val recoveryAllByDay = recoveryAll.associateBy { it.date }
@@ -327,7 +328,17 @@ class SummaryRepository(
             val date = parseInstant(w.startTime)?.atZone(zone)?.toLocalDate() ?: return@flatMap emptyList()
             w.best1Rms().map { (name, kg) -> LiftSample(name, date, kg) }
         }
-        val aerobicLevel = loadToday?.let { aerobicFitness(it.enduranceCtl, params.ftpW, weight.lastOrNull()?.kg, loadBefore?.enduranceCtl) }
+        val status = loadToday?.let { lt ->
+            val vo2ByDay = recoveryAll.mapNotNull { r -> r.vo2max?.let { r.date to it } }.toMap()
+            trainingStatus(
+                hrv = hrvStatus(todayWindow.map { recoveryAllByDay[it]?.hrvMs }),
+                atl = lt.atl, ctl = lt.ctl, ctlBefore = loadBefore?.ctl,
+                acute7 = loadAll.takeLast(7).sumOf { it.load },
+                vo2Today = (0L..6L).firstNotNullOfOrNull { vo2ByDay[today.minusDays(it)] },
+                vo2Trend = vo2maxTrend(vo2ByDay, today),
+                focus = loadFocus(activitiesWithLoad, today),
+            )
+        }
         val strengthLevel = loadToday?.let { strengthFitness(it.strengthCtl, strengthProgress(liftSamples, today), loadBefore?.strengthCtl) }
 
         val lastWeek = today.minusDays(6)
@@ -358,7 +369,7 @@ class SummaryRepository(
             params = params,
             hrvBaseline = hrvStatus(todayWindow.map { recoveryAllByDay[it]?.hrvMs })?.let(::hrvBaselineInfo),
             rhrBaseline = restingHrStatus(todayWindow.map { recoveryAllByDay[it]?.restingHr?.toDouble() })?.let(::rhrBaselineInfo),
-            aerobicFitness = aerobicLevel,
+            trainingStatus = status,
             strengthFitness = strengthLevel,
         )
     }
