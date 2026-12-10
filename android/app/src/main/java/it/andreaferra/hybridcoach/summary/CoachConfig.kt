@@ -16,8 +16,9 @@ object CoachConfig {
      *   1 = formule fino a dicembre 2026 (nessuna versione salvata = 0/1)
      *   2 = doppioni per sovrapposizione, session-RPE, prontezza su baseline 60 gg, export esteso
      *   3 = livello di forma aerobico e palestra (CTL separati per disciplina)
+     *   4 = prontezza con fattori limitanti e punteggio del sonno dell'orologio
      */
-    const val FORMULA_VERSION = 3
+    const val FORMULA_VERSION = 4
 
     /** Export per AI: vedi ExportFormatter.kt. */
     object Export {
@@ -160,6 +161,17 @@ object CoachConfig {
         val Z_SCORE_POINTS = listOf(-2.0 to 10.0, -1.0 to 40.0, -0.5 to 60.0, 0.0 to 75.0, 0.5 to 85.0, 1.0 to 95.0, 2.0 to 100.0)
         /** Trend (media 7 gg − media 28 precedenti, in DS della baseline): un calo progressivo pesa anche se oggi è normale. */
         val TREND_POINTS = listOf(-1.5 to 10.0, -1.0 to 30.0, -0.5 to 55.0, 0.0 to 80.0, 0.5 to 95.0, 1.0 to 100.0)
+        /**
+         * Fattori limitanti (come Garmin): un fattore "rosso" non si compensa con la media. Se sonno di stanotte,
+         * HRV o FC a riposo sono sotto [LIMITER_RED_BELOW], la prontezza non supera
+         *   (peggiore dei fattori rossi) + [LIMITER_OFFSET] − [LIMITER_EXTRA_RED] × (fattori rossi − 1).
+         * Tarato sul confronto del 10/12/2026: sonno Garmin 52 + HRV bassa, carico e stress bassi → Garmin 29.
+         */
+        const val LIMITER_RED_BELOW = 55.0
+        const val LIMITER_OFFSET = 20.0
+        const val LIMITER_EXTRA_RED = 15.0
+        val LIMITING_COMPONENTS = listOf("Sonno stanotte", "HRV", "FC a riposo")
+
         /** Regola di blocco: HRV sotto e FC sopra la baseline di almeno queste DS → prontezza al massimo [BLOCK_MAX_SCORE]. */
         const val BLOCK_SD = 1.0
         const val BLOCK_MAX_SCORE = 55

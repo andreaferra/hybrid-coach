@@ -66,7 +66,7 @@ fun readinessColor(score: Int): Color = when (readinessBand(score).level) {
 }
 
 @Composable
-fun ReadinessCard(r: Readiness, history: List<ReadinessPoint>) {
+fun ReadinessCard(r: Readiness, history: List<ReadinessPoint>, deviceReadiness: Int? = null) {
     var showInfo by remember { mutableStateOf(false) }
     val band = readinessBand(r.score)
 
@@ -110,6 +110,8 @@ fun ReadinessCard(r: Readiness, history: List<ReadinessPoint>) {
 
             // Regole applicate e incoerenze (blocco, carico in disaccordo con HRV/FC): in arancione, come gli avvisi
             r.notes.forEach { n -> Text("⚠ $n", style = MaterialTheme.typography.bodySmall, color = HcColors.Warning) }
+            // Per confronto: la prontezza dell'orologio, se Intervals la riceve nel benessere
+            deviceReadiness?.let { Text("Garmin Training Readiness (da Intervals): $it", style = MaterialTheme.typography.bodySmall, color = HcColors.Muted) }
 
             if (history.count { it.score != null } >= 2) {
                 Text("Ultimi ${history.size} giorni", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp))
@@ -155,7 +157,7 @@ private fun ReadinessInfoDialog(r: Readiness, onDismiss: () -> Unit) {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Ogni componente vale da 0 a 100. Il punteggio è la loro media pesata: se un dato manca, il suo peso passa agli altri.")
                 listOf(
-                    "Sonno stanotte (20%)" to "Durata rispetto al tuo bisogno (Profilo atleta, 7,5 h di default) 50%, sonno profondo 20% " +
+                    "Sonno stanotte (20%)" to "Se Intervals riceve il punteggio del sonno di Garmin si usa quello. Altrimenti: durata rispetto al tuo bisogno (Profilo atleta, 7,5 h di default) 50%, sonno profondo 20% " +
                         "(sotto i 40' il punteggio non supera 70), REM 15%, efficienza 15%. Fasi o REM mancanti non contano come zero: si usa solo ciò che c'è.",
                     "Sonno 3 notti (10%)" to "Media dei punteggi delle ultime 3 notti: misura il debito di sonno.",
                     "HRV (20%)" to "Media degli ultimi 7 giorni di ln(rMSSD) confrontata con la tua baseline di 60 giorni, in deviazioni standard (DS). " +
@@ -173,6 +175,11 @@ private fun ReadinessInfoDialog(r: Readiness, onDismiss: () -> Unit) {
                         Text(body, style = MaterialTheme.typography.bodySmall)
                     }
                 }
+                Text(
+                    "Fattori limitanti: se sonno di stanotte, HRV o FC a riposo sono sotto 55, la prontezza non supera il " +
+                        "peggiore + 20 (−15 per ogni altro fattore basso): come in Garmin, un fattore rosso non si compensa con gli altri.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
                 Text(
                     "Regola di blocco: se l'HRV è sotto la tua norma di oltre 1 DS e la FC a riposo sopra di oltre 1 DS, " +
                         "la prontezza non supera 55, qualunque sia il carico.",

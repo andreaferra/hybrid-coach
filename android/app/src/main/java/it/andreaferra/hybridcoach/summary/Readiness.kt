@@ -33,8 +33,11 @@ import kotlin.math.sqrt
 
 // ── Ingresso ──────────────────────────────────────────────────────────────
 
-/** Una notte: ore dormite e, se l'orologio le registra, minuti per fase. */
-data class SleepNightInput(val hours: Double, val stages: StageMinutes? = null)
+/**
+ * Una notte: ore dormite, minuti per fase se l'orologio le registra e il punteggio del sonno dell'orologio
+ * ([deviceScore], Garmin 0-100) se c'è.
+ */
+data class SleepNightInput(val hours: Double, val stages: StageMinutes? = null, val deviceScore: Double? = null)
 
 /** Dati di ingresso per un giorno. Tutti facoltativi. */
 data class ReadinessInput(
@@ -225,7 +228,9 @@ data class SleepBreakdown(
 fun sleepDurationScore(hours: Double, needH: Double): Double = interpolate(hours / needH, CoachConfig.Sleep.DURATION_POINTS)
 
 /**
- * Punteggio di una notte: media pesata di durata (50%), profondo (20%), REM (15%) ed efficienza (15%).
+ * Punteggio di una notte. Se l'orologio dà il suo punteggio del sonno (Garmin), si usa quello: è lo stesso
+ * che usa il Training Readiness e considera anche stress e FC notturni, che l'app non vede.
+ * Altrimenti: media pesata di durata (50%), profondo (20%), REM (15%) ed efficienza (15%).
  * - Fasi mancanti (nessuna fase o solo sonno "generico") → si usa solo la durata.
  * - REM = 0 → dato mancante (l'orologio non l'ha distinto), non zero.
  * - Sotto i 40' di profondo il punteggio non supera 70 (penalità forte).
@@ -233,6 +238,7 @@ fun sleepDurationScore(hours: Double, needH: Double): Double = interpolate(hours
 fun nightSleepScore(night: SleepNightInput, needH: Double): SleepBreakdown {
     val c = CoachConfig.Sleep
     val duration = sleepDurationScore(night.hours, needH)
+    night.deviceScore?.let { return SleepBreakdown(it.coerceIn(0.0, 100.0), duration, null, null, null) }
     val st = night.stages?.takeIf { it.deep + it.light + it.rem > 0 }
     val deep = st?.let { interpolate(it.deep.toDouble(), c.DEEP_POINTS) }
     val rem = st?.takeIf { it.rem > 0 && it.asleep > 0 }?.let { interpolate(it.rem.toDouble() / it.asleep, c.REM_POINTS) }
@@ -247,7 +253,8 @@ private fun sleepDetail(n: SleepNightInput, needH: Double): String {
     val st = n.stages?.takeIf { it.deep + it.light + it.rem > 0 }
     return buildString {
         append("${fmt1(n.hours)} h su ${fmt1(needH)}")
-        if (st == null) append(", fasi n.d.")
+        if (n.deviceScore != null) append(", punteggio Garmin ${n.deviceScore.roundToInt()}")
+        else if (st == null) append(", fasi n.d.")
         else {
             append(", profondo ${st.deep}'")
             append(if (st.rem > 0) ", REM ${st.rem}'" else ", REM n.d.")
@@ -281,6 +288,19 @@ fun strengthScore(loads: List<Double>): Double {
 }
 
 // ── Punteggio ─────────────────────────────────────────────────────────────
+
+/**
+ * Tetto dei fattori limitanti: tra sonno di stanotte, HRV e FC a riposo, quelli sotto LIMITER_RED_BELOW sono "rossi";
+ * tetto = peggiore + 20 − 15 per ogni rosso oltre il primo (minimo 1). Null se nessuno è rosso.
+ * Restituisce il tetto e i nomi dei fattori rossi (per la nota).
+ */
+fun limitingCap(components: List<ReadinessComponent>): Pair<Int, List<String>>? {
+    val r = CoachConfig.Readiness
+    val red = components.filter { it.name in r.LIMITING_COMPONENTS && it.score < r.LIMITER_RED_BELOW }
+    if (red.isEmpty()) return null
+    val cap = red.minOf { it.score } + r.LIMITER_OFFSET - r.LIMITER_EXTRA_RED * (red.size - 1)
+    return cap.roundToInt().coerceAtLeast(1) to red.map { "${it.name.lowercase()} (${it.score})" }
+}
 
 /** Calcola il punteggio; null se ci sono meno di 2 componenti con dati. */
 fun computeReadiness(input: ReadinessInput): Readiness? {
@@ -367,6 +387,12 @@ fun computeReadiness(input: ReadinessInput): Readiness? {
 
     if (c.size < r.MIN_COMPONENTS) return null
     var score = (c.sumOf { it.score * it.weight } / c.sumOf { it.weight }).roundToInt()
+    limitingCap(c)?.let { (cap, names) ->
+        if (score > cap) {
+            notes += "Limitata a $cap da ${names.joinToString(" e ")}: un fattore basso non si compensa con gli altri"
+            score = cap
+        }
+    }
     val blocked = isRecoveryBlocked(hrv, rhr)
     if (blocked && score > r.BLOCK_MAX_SCORE) {
         score = r.BLOCK_MAX_SCORE

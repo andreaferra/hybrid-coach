@@ -169,11 +169,15 @@ fun exportMarkdown(summary: Summary, goal: String, generatedOn: LocalDate, quest
     }
 
     appendLine("## Recupero giornaliero")
-    appendLine("| Data | HRV ms | FC riposo | Sonno h (dormito) |")
-    appendLine("|---|---|---|---|")
+    appendLine("| Data | HRV ms | FC riposo | Sonno h (dormito) | Punteggio sonno Garmin | Prontezza app | Training Readiness Garmin |")
+    appendLine("|---|---|---|---|---|---|---|")
+    val appReadiness = summary.readinessHistory.associate { it.date to it.score }
     days.forEach { d ->
         val r = d.recovery
-        appendLine("| ${d.date.format(dateFmt)} | ${r?.hrvMs?.roundToInt().orNd()} | ${r?.restingHr.orNd()} | ${r?.sleepHours?.let { fmt1(it) }.orNd()} |")
+        appendLine(
+            "| ${d.date.format(dateFmt)} | ${r?.hrvMs?.roundToInt().orNd()} | ${r?.restingHr.orNd()} | ${r?.sleepHours?.let { fmt1(it) }.orNd()} | " +
+                "${r?.deviceSleepScore?.roundToInt().orNd()} | ${appReadiness[d.date].orNd()} | ${r?.deviceReadiness.orNd()} |"
+        )
     }
     appendLine()
 

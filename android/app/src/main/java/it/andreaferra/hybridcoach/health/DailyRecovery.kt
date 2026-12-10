@@ -15,4 +15,8 @@ data class DailyRecovery(
     val sleepHours: Double?,
     /** Minuti per fase del sonno della notte (profondo, leggero, REM, sveglio). */
     val sleepStages: StageMinutes? = null,
+    /** Punteggio del sonno calcolato dall'orologio (Garmin via Intervals, 0-100). */
+    val deviceSleepScore: Double? = null,
+    /** Prontezza dell'orologio dal benessere Intervals (Garmin Training Readiness, se Intervals la riceve). */
+    val deviceReadiness: Int? = null,
 )

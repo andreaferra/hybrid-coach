@@ -207,6 +207,8 @@ class SummaryRepository(
                 restingHr = hc?.restingHr ?: w?.restingHR?.toLong(),
                 sleepHours = hc?.sleepHours ?: w?.sleepSecs?.let { it / 3600.0 },
                 sleepStages = hc?.sleepStages,
+                deviceSleepScore = w?.sleepScore?.takeIf { it > 0 },
+                deviceReadiness = w?.readiness?.takeIf { it > 0 }?.roundToInt(),
             )
         }
         val recoveryAllByDay = recoveryAll.associateBy { it.date }
@@ -272,7 +274,9 @@ class SummaryRepository(
         val strengthDays = (gymByDay.keys + hevyLinesByDay.keys + activitiesWithLoad.filter { it.kind == ActivityKind.STRENGTH }.map { it.date }).toSet()
         val sleepNeed = s.sleepNeedH ?: CoachConfig.Sleep.DEFAULT_NEED_H
 
-        fun sleepNight(d: LocalDate) = recoveryAllByDay[d]?.sleepHours?.let { SleepNightInput(it, recoveryAllByDay[d]?.sleepStages) }
+        fun sleepNight(d: LocalDate) = recoveryAllByDay[d]?.let { r ->
+            r.sleepHours?.let { SleepNightInput(it, r.sleepStages, r.deviceSleepScore) }
+        }
 
         // Prontezza di un giorno: baseline e trend calcolati sui giorni precedenti, come per oggi
         fun readinessFor(d: LocalDate): Readiness? {

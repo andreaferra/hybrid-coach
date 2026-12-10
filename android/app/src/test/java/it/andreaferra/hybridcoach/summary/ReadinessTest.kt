@@ -232,4 +232,36 @@ class ReadinessTest {
         (0..100).forEach { readinessBand(it) }
         READINESS_BANDS.zipWithNext().forEach { (a, b) -> assertEquals(a.max + 1, b.min) }
     }
+
+    // ── Allineamento con Garmin ──
+
+    @Test
+    fun `sonno - se c'e il punteggio dell'orologio si usa quello`() {
+        val n = SleepNightInput(7.5, StageMinutes(deep = 80, light = 260, rem = 110, awake = 20), deviceScore = 52.0)
+        assertEquals(52.0, nightSleepScore(n, 7.5).score, 0.0)
+    }
+
+    @Test
+    fun `fattori limitanti - tetto dal peggiore, meno 15 per ogni altro rosso`() {
+        fun comp(name: String, score: Int) = ReadinessComponent(name, score, 0.1, "")
+        assertNull(limitingCap(listOf(comp("HRV", 60), comp("Carico", 10)))) // il carico non limita
+        assertEquals(45, limitingCap(listOf(comp("HRV", 25), comp("Sonno stanotte", 70)))!!.first)
+        assertEquals(30, limitingCap(listOf(comp("HRV", 25), comp("Sonno stanotte", 52)))!!.first)
+    }
+
+    @Test
+    fun `caso reale 10 dicembre - sonno Garmin 52 e HRV bassa con carico basso danno circa 29 come Garmin`() {
+        val night = SleepNightInput(6.8, deviceScore = 52.0)
+        val hrv = steady(45.0, 4.0).withLast(7, 39.0)
+        val r = computeReadiness(
+            ReadinessInput(
+                sleepLastNight = night, sleepLast3 = listOf(night, SleepNightInput(7.0, deviceScore = 65.0), SleepNightInput(7.2, deviceScore = 70.0)),
+                hrvSeries = hrv, rhrSeries = rhrNormal, atl = 30.0, ctl = 50.0, // carico acuto basso
+            )
+        )!!
+        val hrvScore = r.components.first { it.name == "HRV" }.score
+        assertTrue("HRV $hrvScore", hrvScore < 40)
+        assertTrue("prontezza ${r.score}", r.score in 20..35) // Garmin: 29
+        assertTrue(r.notes.any { it.startsWith("Limitata a") })
+    }
 }
