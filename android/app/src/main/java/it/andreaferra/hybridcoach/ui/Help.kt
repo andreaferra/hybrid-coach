@@ -208,6 +208,10 @@ object Help {
     val ACTIVITY_LEGEND = HelpText(
         "Come leggere le attività",
         "Ogni giorno mostra le attività da tutte le fonti, senza doppioni, la palestra e il recupero.\n\n" +
+            "Doppioni: due attività dello stesso tipo che si sovrappongono per più di 5 minuti sono la stessa seduta; " +
+            "si tiene quella con più dati (potenza, poi FC) completata con i dati dell'altra. Le attività con durata 0 " +
+            "o senza FC, potenza e distanza si scartano (lo dice un avviso). Se un'attività finisce a meno di 10 minuti " +
+            "dall'inizio di un'altra dello stesso tipo, è segnata \"(riscaldamento?)\".\n\n" +
             "• min, km: durata in movimento e distanza.\n" +
             "• carico N: impegno della seduta (1 h alla soglia ≈ 100). Tra parentesi come è calcolato:\n" +
             "   – potenza: dalla potenza rispetto alla FTP (solo bici);\n" +
@@ -235,7 +239,7 @@ object Help {
     val MANUAL_TIME = HelpText(
         "Ora di inizio",
         "Facoltativa, nel formato 18:30. Serve a riconoscere un doppione se la stessa attività arriva anche " +
-            "da Intervals, MyWhoosh o Garmin: in quel caso si tiene quella con più dati. " +
+            "da Intervals, MyWhoosh o Garmin (si sovrappongono nel tempo): in quel caso si tiene quella con più dati. " +
             "Senza ora l'attività inserita a mano non viene mai scartata.",
     )
     val MANUAL_DURATION = HelpText("Durata (min)", "Minuti di attività effettiva, senza le pause lunghe. Obbligatoria.")

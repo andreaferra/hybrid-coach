@@ -10,8 +10,9 @@ class ActivitiesTest {
 
     private fun t(h: Int, m: Int) = LocalDateTime.of(2026, 12, 5, h, m)
 
-    private fun item(source: ActivitySource, kind: ActivityKind, start: LocalDateTime?, dur: Int?, title: String, load: Int? = null, np: Int? = null) =
-        ActivityItem(source, kind, (start ?: t(0, 0)).toLocalDate(), start, title, dur, load = load, normalizedW = np)
+    // FC 120 di default: un'attività senza alcun dato verrebbe scartata
+    private fun item(source: ActivitySource, kind: ActivityKind, start: LocalDateTime?, dur: Int?, title: String, load: Int? = null, np: Int? = null, hr: Int? = 120) =
+        ActivityItem(source, kind, (start ?: t(0, 0)).toLocalDate(), start, title, dur, load = load, normalizedW = np, avgHr = hr)
 
     @Test
     fun `stessa uscita da Intervals, MyWhoosh e Health Connect resta una sola, quella di Intervals`() {
@@ -57,6 +58,48 @@ class ActivitiesTest {
             )
         )
         assertEquals(2, out.size)
+    }
+
+    @Test
+    fun `scarta durata 0 e attivita senza FC ne potenza`() {
+        val r = mergeActivitiesReport(
+            listOf(
+                item(ActivitySource.HEALTH_CONNECT, ActivityKind.RIDE, t(6, 0), 0, "Durata zero"),
+                item(ActivitySource.HEALTH_CONNECT, ActivityKind.RUN, t(7, 0), 1800, "Corsa vuota", hr = 0), // FC 0 = mancante
+                item(ActivitySource.INTERVALS, ActivityKind.RIDE, t(18, 0), 3600, "Uscita vera"),
+                item(ActivitySource.MANUAL, ActivityKind.SWIM, null, 1800, "Nuoto a mano", hr = null),
+                item(ActivitySource.HEVY, ActivityKind.STRENGTH, t(12, 0), 3000, "Hevy", hr = null),
+            )
+        )
+        assertEquals(listOf("Nuoto a mano", "Hevy", "Uscita vera"), r.activities.map { it.title })
+        assertEquals(setOf("Durata zero", "Corsa vuota"), r.discarded.map { it.title }.toSet())
+    }
+
+    @Test
+    fun `tra doppioni sovrapposti vince la potenza sulla FC e si tiene la FC dell'altra`() {
+        val out = mergeActivities(
+            listOf(
+                item(ActivitySource.INTERVALS, ActivityKind.RIDE, t(6, 25), 3700, "Indoor orologio", hr = 135),
+                ActivityItem(ActivitySource.MYWHOOSH, ActivityKind.RIDE, t(6, 30).toLocalDate(), t(6, 30), "MyWhoosh", 3600, avgW = 160),
+            )
+        )
+        assertEquals(1, out.size)
+        assertEquals("MyWhoosh", out[0].title)
+        assertEquals(135, out[0].avgHr)
+        assertEquals(2, dataLevel(out[0]))
+    }
+
+    @Test
+    fun `caso reale - indoor 06_13 senza potenza e MyWhoosh 06_30 restano due, la prima come riscaldamento`() {
+        val r = mergeActivitiesReport(
+            listOf(
+                item(ActivitySource.HEALTH_CONNECT, ActivityKind.RIDE, t(6, 13), 21 * 60, "Indoor", hr = 110),
+                ActivityItem(ActivitySource.MYWHOOSH, ActivityKind.RIDE, t(6, 30).toLocalDate(), t(6, 30), "MyWhoosh", 3600, avgW = 160),
+            )
+        )
+        assertEquals(listOf("Indoor", "MyWhoosh"), r.activities.map { it.title })
+        assertEquals(listOf(true, false), r.activities.map { it.possibleWarmup })
+        assertEquals(1, r.warmups)
     }
 
     @Test

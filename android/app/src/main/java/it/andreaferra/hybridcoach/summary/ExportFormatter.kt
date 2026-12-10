@@ -73,7 +73,7 @@ fun exportMarkdown(summary: Summary, goal: String, generatedOn: LocalDate, quest
             val load = a.load?.let { if (a.loadEstimated) "≈$it" else "$it" } ?: ""
             val basis = if (a.load != null) a.loadBasis?.label.orEmpty() else ""
             appendLine(
-                "| ${a.date.format(dateFmt)} | ${a.start?.let { "%02d:%02d".format(it.hour, it.minute) } ?: ""} | $kind | ${a.title.cell()} | " +
+                "| ${a.date.format(dateFmt)} | ${a.start?.let { "%02d:%02d".format(it.hour, it.minute) } ?: ""} | $kind | ${a.title.cell()}${if (a.possibleWarmup) " (possibile riscaldamento)" else ""} | " +
                     "${a.durationSec?.let { it / 60 } ?: ""} | ${a.distanceM?.takeIf { it > 0 }?.let { fmt1(it / 1000) } ?: ""} | $load | $basis | " +
                     "${a.normalizedW ?: ""} | ${a.avgW ?: ""} | ${a.avgHr ?: ""} | ${a.source.label} |"
             )

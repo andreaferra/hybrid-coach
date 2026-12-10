@@ -426,7 +426,7 @@ private fun ActivityRow(a: ActivityItem) {
         (a.normalizedW?.let { "NP $it W" } ?: a.avgW?.let { "$it W medi" })?.let { add(it) }
         a.avgHr?.let { add("FC $it") }
     }.joinToString(" · ")
-    ActivityLine(icon, color, a.title, metrics, a.source.short())
+    ActivityLine(icon, color, if (a.possibleWarmup) "${a.title} (riscaldamento?)" else a.title, metrics, a.source.short())
 }
 
 /** "carico 63 (potenza)", "carico ≈40 (RPE)": si vede sempre da dove arriva il numero. */

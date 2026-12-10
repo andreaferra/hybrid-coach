@@ -16,6 +16,16 @@ object CoachConfig {
         const val DURATION_TOLERANCE_SEC = 180
         /** ...oppure entro questa frazione della più lunga. */
         const val DURATION_TOLERANCE_FRACTION = 0.15
+        /**
+         * Sovrapposizione: due sedute dello stesso tipo con durata nota sono la stessa se si sovrappongono
+         * per più di questi minuti (tolleranza per orologi non allineati e per il riscaldamento che
+         * "sconfina" di qualche minuto nella seduta successiva)...
+         */
+        const val OVERLAP_TOLERANCE_MIN = 5L
+        /** ...oppure per almeno questa frazione della più corta (serve per sedute più brevi della tolleranza). */
+        const val OVERLAP_MIN_FRACTION = 0.5
+        /** Sedute dello stesso tipo separate da al massimo questi minuti: possibile riscaldamento + seduta. */
+        const val CONSECUTIVE_GAP_MIN = 10L
     }
 
     /** Carico per attività (scala tipo TSS, 1 h alla soglia ≈ 100): vedi Load.kt, prima parte. */

@@ -77,8 +77,10 @@ Tutto il codice è in `android/app/src/main/java/it/andreaferra/hybridcoach/`:
 ## Regole del dominio da rispettare
 
 - **Doppioni** (`summary/Dedup.kt` + `summary/Activities.kt`, testati in `DedupTest` e `ActivitiesTest`):
-  - tutte le attività (Intervals, MyWhoosh, Health Connect, manuali) passano da `mergeActivities`: due sedute dello **stesso tipo** sono la stessa se iniziano a meno di 10 minuti e la durata differisce al massimo del 15% o di 3 minuti;
-  - tra i doppioni si tiene quella con più dati (`richness`); a parità vince la fonte con rank più alto (Intervals > MyWhoosh = Hevy > Health Connect > Manuale) e, dentro Intervals, la copia col nome "MyWhoosh";
+  - tutte le attività (Intervals, MyWhoosh, Health Connect, manuali) passano da `mergeActivitiesReport`; prima i valori 0 (FC, potenza, distanza) diventano "mancanti" e si **scartano** le attività con durata 0 o senza FC, potenza, distanza, RPE né carico della fonte (mai Hevy e manuali), con un avviso;
+  - due sedute dello **stesso tipo** sono la stessa se si **sovrappongono** per più di 5 minuti o per almeno metà della più corta (`sessionRelation`); senza durata, se iniziano a meno di 10 minuti;
+  - tra i doppioni vince prima la **potenza**, poi la **FC**, poi `richness`; a parità la fonte con rank più alto (Intervals > MyWhoosh = Hevy > Health Connect > Manuale) e, dentro Intervals, la copia col nome "MyWhoosh"; la vincitrice prende dall'altra FC, distanza, RPE e zone che le mancano;
+  - due sedute dello stesso tipo **consecutive** (pausa ≤ 10 minuti o sovrapposizione entro i 5) restano due, ma la prima è segnata `possibleWarmup` (UI ed export);
   - le attività senza ora (manuali senza ora) non si scartano mai;
   - se Intervals è configurato, da Health Connect si escludono comunque le attività di ciclismo (`EXERCISE_TYPE_BIKING`, `BIKING_STATIONARY`).
 - **Tipi di attività** (`ActivityKind`): RIDE, RUN, SWIM, WALK, STRENGTH, OTHER. Tutti tranne STRENGTH sono `endurance` e si sommano nel **carico aerobico** settimanale (anche diviso per sport). I nomi dell'enum sono salvati nel DB per le attività manuali: non rinominarli. Mappatura da Intervals (`intervalsKind`) e da Health Connect in `SummaryRepository`.

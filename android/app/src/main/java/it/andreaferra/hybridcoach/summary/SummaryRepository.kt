@@ -158,7 +158,7 @@ class SummaryRepository(
         val gym = gymDao.since(activitiesFrom.toEpochDay())
 
         // ── Unione di tutte le fonti, senza doppioni ──
-        val allActivities = mergeActivities(
+        val merge = mergeActivitiesReport(
             intervalsActs.mapNotNull { it.toItem() } +
                 mwActs.map { it.toItem() } +
                 hevyWorkouts.mapNotNull { it.toItem() } +
@@ -182,6 +182,15 @@ class SummaryRepository(
                     )
                 }
         )
+        val allActivities = merge.activities
+        if (merge.discarded.isNotEmpty()) {
+            warnings += "Scartate ${merge.discarded.size} attività senza dati (durata 0 o senza FC, potenza e distanza): " +
+                merge.discarded.take(5).joinToString(", ") { "${it.title} ${it.date.dayOfMonth}/${it.date.monthValue}" } +
+                    (if (merge.discarded.size > 5) "…" else "")
+        }
+        if (merge.warmups > 0) {
+            warnings += "${merge.warmups} attività subito prima di un'altra dello stesso tipo: segnate come possibile riscaldamento"
+        }
 
         // ── Recupero: HRV preferibilmente da Intervals (Garmin), FC a riposo e sonno da Health Connect ──
         val recoveryAll = (0 until baselineDays).map { offset ->
