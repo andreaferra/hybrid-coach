@@ -116,7 +116,8 @@ class SummaryRepository(
                 .getOrDefault(emptyList())
         } else emptyList()
         val wellness = if (useIntervals) {
-            val wellnessFrom = minOf(activitiesFrom.minusDays(1), today.minusDays(baselineDays.toLong() - 1))
+            // Benessere più lungo del resto: l'HRV si confronta con una baseline di 180 giorni (anche per lo storico)
+            val wellnessFrom = minOf(activitiesFrom.minusDays(1), today.minusDays((CoachConfig.Readiness.HRV_BASELINE_DAYS + days).toLong()))
             runCatching { intervals.wellness(s.intervalsAthleteId, s.intervalsApiKey, wellnessFrom, today) }
                 .onFailure { warnings += "Intervals.icu benessere: ${it.message}" }
                 .getOrDefault(emptyList())
@@ -284,6 +285,8 @@ class SummaryRepository(
         }
 
         // Prontezza di un giorno: baseline e trend calcolati sui giorni precedenti, come per oggi
+        fun hrvWindow(d: LocalDate) = (CoachConfig.Readiness.HRV_BASELINE_DAYS.toLong() downTo 0L).map { hrvByDay[d.minusDays(it)] }
+
         fun readinessFor(d: LocalDate): Readiness? {
             val window = (CoachConfig.Readiness.BASELINE_DAYS.toLong() downTo 0L).map { d.minusDays(it) }
             return computeReadiness(
@@ -291,7 +294,7 @@ class SummaryRepository(
                     sleepLastNight = sleepNight(d),
                     sleepLast3 = (0L..2L).mapNotNull { sleepNight(d.minusDays(it)) },
                     sleepNeedH = sleepNeed,
-                    hrvSeries = window.map { recoveryAllByDay[it]?.hrvMs },
+                    hrvSeries = hrvWindow(d),
                     rhrSeries = window.map { recoveryAllByDay[it]?.restingHr?.toDouble() },
                     atl = loadByDay[d]?.atl,
                     ctl = loadByDay[d]?.ctl,
@@ -301,6 +304,9 @@ class SummaryRepository(
                         (dailyLoadsCache[day]?.strength ?: 0.0).let { if (it <= 0 && day in strengthDays) 1.0 else it }
                     },
                     muscleAtl = loadByDay[d.minusDays(1)]?.muscleAtl,
+                    recoveryHours = recoveryHours(
+                        activitiesWithLoad, d.atTime(CoachConfig.Readiness.RECOVERY_WAKE_HOUR, 0), profile.maxHr, profile.restHr,
+                    ),
                 )
             )
         }
@@ -348,7 +354,7 @@ class SummaryRepository(
         }
         val status = loadToday?.let { lt ->
             trainingStatus(
-                hrv = hrvStatus(todayWindow.map { recoveryAllByDay[it]?.hrvMs }),
+                hrv = hrvStatus(hrvWindow(today)),
                 atl = lt.atl, ctl = lt.ctl, ctlBefore = loadBefore?.ctl,
                 acute7 = loadAll.takeLast(7).sumOf { it.load },
                 vo2Today = vo2Today,
@@ -387,7 +393,7 @@ class SummaryRepository(
             ),
             lastNight = runCatching { health.lastNight(granted) }.getOrNull(),
             params = params,
-            hrvBaseline = hrvStatus(todayWindow.map { recoveryAllByDay[it]?.hrvMs })?.let(::hrvBaselineInfo),
+            hrvBaseline = hrvStatus(hrvWindow(today))?.let(::hrvBaselineInfo),
             rhrBaseline = restingHrStatus(todayWindow.map { recoveryAllByDay[it]?.restingHr?.toDouble() })?.let(::rhrBaselineInfo),
             trainingStatus = status,
             strengthFitness = strengthLevel,

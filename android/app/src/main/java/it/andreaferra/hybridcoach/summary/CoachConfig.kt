@@ -20,8 +20,9 @@ object CoachConfig {
      *   5 = stato dell'allenamento aerobico come Garmin (al posto del punteggio aerobico)
      *   6 = VO2max stimato dalla potenza quando Garmin non lo manda
      *   7 = HRV da una sola fonte; VO2max Garmin "ultimo valore noto" e trend stimato da FC e potenza
+     *   8 = prontezza "100 meno penalità" tarata su Garmin, tempo di recupero, baseline HRV di 180 giorni
      */
-    const val FORMULA_VERSION = 7
+    const val FORMULA_VERSION = 8
 
     /** Export per AI: vedi ExportFormatter.kt. */
     object Export {
@@ -172,18 +173,52 @@ object CoachConfig {
     }
 
     /** Prontezza: vedi Readiness.kt. Pesi dei componenti (si ridistribuiscono se manca un dato). */
+    /**
+     * Prontezza: vedi Readiness.kt. Come il Training Readiness di Garmin si parte da 100 e ogni fattore toglie punti
+     * (un fattore cattivo non si compensa con gli altri). Coefficienti tarati sul confronto con Garmin del 12-24/12/2026
+     * (13 giorni, Garmin da 1 a 63): con sonno, sonno 3 notti e tempo di recupero l'errore medio è ~5 punti.
+     */
     object Readiness {
-        const val W_SLEEP_NIGHT = 0.20
-        const val W_SLEEP_3 = 0.10
-        const val W_HRV = 0.20
-        const val W_RHR = 0.10
-        const val W_TREND = 0.10
-        const val W_LOAD = 0.15
-        const val W_STRENGTH = 0.15
         /** Componenti minimi con dati per dare un punteggio. */
         const val MIN_COMPONENTS = 2
 
-        /** Baseline personale di HRV e FC a riposo: giorni precedenti a oggi. */
+        /** Sonno di stanotte (punteggio 0-100, Garmin o calcolato): penalità = 1,15 × (90 − punteggio), se sotto 90. */
+        const val SLEEP_REF = 90.0
+        const val SLEEP_K = 1.15
+        /** Sonno delle ultime 3 notti (media dei punteggi): penalità = 0,7 × (85 − media), se sotto 85. */
+        const val SLEEP3_REF = 85.0
+        const val SLEEP3_K = 0.7
+
+        /**
+         * Tempo di recupero stimato alle 6 del mattino (come il "Tempo di recupero" di Garmin): ogni seduta impegnativa
+         * aggiunge 0,45 h per punto di carico, che si smaltiscono un'ora per ora. Contano solo le sedute con FC media
+         * almeno al 40% della riserva (le camminate e i pesi leggeri non lasciano debito di recupero, come in Garmin).
+         * Penalità = 0,7 × ore, al massimo 40.
+         */
+        const val RECOVERY_H_PER_LOAD = 0.45
+        const val RECOVERY_MIN_HRR = 0.40
+        const val RECOVERY_LOOKBACK_DAYS = 4L
+        const val RECOVERY_WAKE_HOUR = 6
+        const val RECOVERY_K = 0.7
+        const val RECOVERY_MAX_PENALTY = 40.0
+
+        /**
+         * HRV: media 7 gg di ln(rMSSD) contro la baseline lunga (180 gg, come Garmin che non "si abitua" a un periodo
+         * basso). Penalità per deviazioni standard sotto la baseline: "Bassa" di Garmin (≈ −1,5 DS) = 18 punti.
+         * Con questi valori l'errore medio sui 13 giorni di confronto è 4 punti (prima 22).
+         */
+        val HRV_PENALTY = listOf(-3.0 to 32.0, -2.0 to 25.0, -1.5 to 18.0, -1.0 to 12.0, -0.5 to 4.0, 0.0 to 0.0)
+        /** FC a riposo sopra la baseline (z positivo = peggio). */
+        val RHR_PENALTY = listOf(0.0 to 0.0, 0.5 to 3.0, 1.0 to 8.0, 2.0 to 15.0)
+        /** Trend HRV/FC (7 gg contro 28 precedenti, z negativo = peggioramento). Piccola: il calo è già nell'HRV. */
+        val TREND_PENALTY = listOf(-1.5 to 5.0, -1.0 to 3.0, -0.5 to 1.0, 0.0 to 0.0)
+        /** Carico acuto: ATL/CTL oltre 1,3 = carico più alto del solito. */
+        val LOAD_PENALTY = listOf(1.3 to 0.0, 1.5 to 10.0, 2.0 to 25.0)
+        /** Forza: penalità = 0,15 × (100 − punteggio forza), fino a 15 (tre giorni di fila di pesi). */
+        const val STRENGTH_K = 0.15
+
+        /** Baseline HRV lunga (giorni prima di oggi) e baseline della FC a riposo. */
+        const val HRV_BASELINE_DAYS = 180
         const val BASELINE_DAYS = 60
         /** Valori minimi nella baseline per fidarsi di media e deviazione standard. */
         const val MIN_BASELINE_VALUES = 14
@@ -196,42 +231,16 @@ object CoachConfig {
         /** Deviazione standard minima (evita punteggi estremi con dati molto regolari): ln(rMSSD) e bpm. */
         const val MIN_SD_LN_HRV = 0.03
         const val MIN_SD_RHR = 1.0
-        /**
-         * Da deviazioni standard (z) a punteggio: alla baseline 75, ±0,5 DS = variazione normale,
-         * −1 DS = 40 (recupero incompleto), −2 DS o peggio = 10. Per la FC a riposo si usa −z.
-         */
+        /** Punteggi mostrati per HRV e FC (solo lettura, non entrano nel calcolo): alla baseline 75, −1 DS = 40. */
         val Z_SCORE_POINTS = listOf(-2.0 to 10.0, -1.0 to 40.0, -0.5 to 60.0, 0.0 to 75.0, 0.5 to 85.0, 1.0 to 95.0, 2.0 to 100.0)
-        /** Trend (media 7 gg − media 28 precedenti, in DS della baseline): un calo progressivo pesa anche se oggi è normale. */
         val TREND_POINTS = listOf(-1.5 to 10.0, -1.0 to 30.0, -0.5 to 55.0, 0.0 to 80.0, 0.5 to 95.0, 1.0 to 100.0)
-        /**
-         * Fattori limitanti (come Garmin): un fattore "rosso" non si compensa con la media. Se sonno di stanotte,
-         * HRV o FC a riposo sono sotto [LIMITER_RED_BELOW], la prontezza non supera
-         *   (peggiore dei fattori rossi) + [LIMITER_OFFSET] − [LIMITER_EXTRA_RED] × (fattori rossi − 1).
-         * Tarato sul confronto del 10/12/2026: sonno Garmin 52 + HRV bassa, carico e stress bassi → Garmin 29.
-         */
-        const val LIMITER_RED_BELOW = 55.0
-        const val LIMITER_OFFSET = 20.0
-        const val LIMITER_EXTRA_RED = 15.0
-        val LIMITING_COMPONENTS = listOf("Sonno stanotte", "HRV", "FC a riposo")
-
-        /** Regola di blocco: HRV sotto e FC sopra la baseline di almeno queste DS → prontezza al massimo [BLOCK_MAX_SCORE]. */
-        const val BLOCK_SD = 1.0
-        const val BLOCK_MAX_SCORE = 55
-
-        /** Carico: rapporto fatica/forma (ATL/CTL) → punteggio. Fino a 0,8 fresco, oltre 1,5 sovraccarico. */
+        /** Rapporto fatica/forma mostrato come punteggio (solo lettura). */
         val LOAD_RATIO_POINTS = listOf(0.8 to 100.0, 1.0 to 80.0, 1.3 to 40.0, 1.5 to 10.0)
         /** Forma minima (CTL) perché il rapporto ATL/CTL abbia senso. */
         const val MIN_CTL = 5.0
-        /**
-         * Disaccordo carico/fisiologia: carico "fresco" (≥ 70) ma HRV/FC/trend sotto 50 → avviso e il
-         * componente Carico non può superare la fisiologia di più di [LOAD_PHYSIO_MAX_GAP] punti.
-         */
-        const val LOAD_FRESH = 70.0
-        const val PHYSIO_POOR = 50.0
-        const val LOAD_PHYSIO_MAX_GAP = 20.0
-        /** Il contrario (carico pesante, fisiologia buona) si segnala soltanto. */
-        const val LOAD_HEAVY = 40.0
-        const val PHYSIO_GOOD = 75.0
+        /** Nota "carico basso ma recupero incompleto": rapporto sotto 0,8 e penalità HRV almeno 15. */
+        const val LOAD_FRESH_RATIO = 0.8
+        const val PHYSIO_POOR_PENALTY = 15.0
 
         /** Forza: penalità per giorni consecutivi di palestra fino a ieri (0, 1, 2, 3+ giorni). */
         val STRENGTH_STREAK_PENALTY = listOf(0.0 to 0.0, 1.0 to 15.0, 2.0 to 30.0, 3.0 to 50.0)

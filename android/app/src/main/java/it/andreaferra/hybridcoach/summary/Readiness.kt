@@ -14,21 +14,21 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /*
- * Punteggio di prontezza 0-100, ispirato al Training Readiness di Garmin (sonno, HRV, recupero,
- * carico acuto) ma calcolato con i dati che l'app riesce a leggere, più la palestra.
- * Funzioni pure: niente Android, testate in ReadinessTest. Costanti in CoachConfig.Readiness e .Sleep.
+ * Punteggio di prontezza 0-100, sulla logica del Training Readiness di Garmin: si parte da 100 e ogni fattore
+ * TOGLIE punti, così un fattore cattivo (sonno scarso, HRV bassa, recupero lungo) non si compensa con quelli buoni.
+ * (Prima era una media pesata: nei giorni brutti restava 30-45 punti sopra Garmin.)
+ * Funzioni pure: niente Android, testate in ReadinessTest. Costanti (tarate sul confronto con Garmin) in
+ * CoachConfig.Readiness e .Sleep.
  *
- * Componenti (0-100 ciascuno), media pesata di quelli disponibili (se un dato manca, il suo peso
- * si ridistribuisce sugli altri):
- *   - Sonno stanotte / Sonno 3 notti: durata rispetto al bisogno, profondo, REM, efficienza;
- *   - HRV: media 7 gg di ln(rMSSD) rispetto alla baseline di 60 gg, in deviazioni standard;
- *   - FC a riposo: come l'HRV ma su bpm e invertita (più alta = peggio);
- *   - Trend: HRV/FC degli ultimi 7 gg contro i 28 precedenti (calo progressivo);
- *   - Carico: rapporto fatica/forma (ATL/CTL) del carico unico;
- *   - Forza: giorni consecutivi di palestra e carico delle ultime sedute.
- * Poi due regole:
- *   - blocco: HRV < baseline − 1 DS e FC riposo > baseline + 1 DS → prontezza al massimo 55;
- *   - disaccordo: carico "fresco" ma fisiologia (HRV, FC, trend) scarsa → avviso e Carico ridotto.
+ *   prontezza = 100 − sonno stanotte − sonno 3 notti − tempo di recupero − HRV − FC a riposo − trend − carico − forza
+ *
+ *   - Sonno stanotte: 1,15 × (90 − punteggio del sonno) se sotto 90 (punteggio Garmin se c'è, altrimenti calcolato);
+ *   - Sonno 3 notti: 0,7 × (85 − media dei punteggi) se sotto 85;
+ *   - Tempo di recupero: 0,7 × ore stimate alle 6 del mattino (recoveryHours), al massimo 40;
+ *   - HRV: dalla media 7 gg di ln(rMSSD) contro la baseline di 180 gg, in deviazioni standard (−1,5 DS = 18);
+ *   - FC a riposo sopra la sua baseline di 60 gg, trend in calo di HRV/FC, carico acuto oltre 1,3 volte la forma,
+ *     palestra nei giorni consecutivi: penalità più piccole.
+ * Una nota segnala il carico basso con HRV bassa ("possibile fatica non misurata").
  */
 
 // ── Ingresso ──────────────────────────────────────────────────────────────
@@ -60,12 +60,18 @@ data class ReadinessInput(
     val strengthLoads: List<Double> = emptyList(),
     /** Fatica muscolare (solo forza, 3,5 gg) di ieri: mostrata nel dettaglio. */
     val muscleAtl: Double? = null,
+    /** Tempo di recupero stimato (ore) alle 6 del mattino: vedi recoveryHours. */
+    val recoveryHours: Double? = null,
 )
 
 // ── Uscita ────────────────────────────────────────────────────────────────
 
+/**
+ * Un componente: [score] 0-100 da leggere, [penalty] punti tolti alla prontezza (0 se non toglie nulla).
+ * [weight] serve solo al livello palestra (Fitness.kt), che è ancora una media pesata.
+ */
 @Serializable
-data class ReadinessComponent(val name: String, val score: Int, val weight: Double, val detail: String)
+data class ReadinessComponent(val name: String, val score: Int, val weight: Double, val detail: String, val penalty: Int = 0)
 
 /** [notes]: regole applicate e incoerenze (blocco, disaccordo carico/fisiologia). [capped]: è scattato il blocco. */
 @Serializable
@@ -132,13 +138,13 @@ data class MarkerStatus(
  * Calcola [MarkerStatus] da una serie giornaliera (ultimo elemento = oggi) già trasformata.
  * Null se mancano i dati minimi per la media recente o per la baseline.
  */
-fun markerStatus(series: List<Double?>, minSd: Double): MarkerStatus? {
+fun markerStatus(series: List<Double?>, minSd: Double, baselineDays: Int = CoachConfig.Readiness.BASELINE_DAYS): MarkerStatus? {
     val c = CoachConfig.Readiness
     if (series.isEmpty()) return null
     val today = series.last()
     val recentVals = series.takeLast(c.RECENT_DAYS).filterNotNull()
     if (recentVals.size < c.MIN_RECENT_VALUES) return null
-    val baseVals = series.dropLast(1).takeLast(c.BASELINE_DAYS).filterNotNull()
+    val baseVals = series.dropLast(1).takeLast(baselineDays).filterNotNull()
     val base = baselineOf(baseVals, c.MIN_BASELINE_VALUES, minSd) ?: return null
     val recent = recentVals.average()
     val prevVals = series.dropLast(c.RECENT_DAYS).takeLast(c.TREND_PREVIOUS_DAYS).filterNotNull()
@@ -163,7 +169,7 @@ fun singleSourceHrv(intervals: Map<java.time.LocalDate, Double>, healthConnect: 
 
 /** HRV su scala logaritmica: ln(rMSSD) rende la distribuzione simmetrica (cali e aumenti pesano uguale). */
 fun hrvStatus(hrvMs: List<Double?>): MarkerStatus? =
-    markerStatus(hrvMs.map { v -> v?.takeIf { it > 0 }?.let { ln(it) } }, CoachConfig.Readiness.MIN_SD_LN_HRV)
+    markerStatus(hrvMs.map { v -> v?.takeIf { it > 0 }?.let { ln(it) } }, CoachConfig.Readiness.MIN_SD_LN_HRV, CoachConfig.Readiness.HRV_BASELINE_DAYS)
 
 fun restingHrStatus(rhr: List<Double?>): MarkerStatus? =
     markerStatus(rhr.map { v -> v?.takeIf { it > 0 } }, CoachConfig.Readiness.MIN_SD_RHR)
@@ -214,12 +220,6 @@ fun trendScore(hrv: MarkerStatus?, rhr: MarkerStatus?): Double? {
     return interpolate(zs.average(), CoachConfig.Readiness.TREND_POINTS)
 }
 
-/** Regola di blocco: HRV sotto la baseline di oltre 1 DS e FC a riposo sopra di oltre 1 DS. */
-fun isRecoveryBlocked(hrv: MarkerStatus?, rhr: MarkerStatus?): Boolean {
-    if (hrv == null || rhr == null) return false
-    val k = CoachConfig.Readiness.BLOCK_SD
-    return hrv.acute < hrv.baseline.mean - k * hrv.baseline.sd && rhr.acute > rhr.baseline.mean + k * rhr.baseline.sd
-}
 
 // ── Sonno ─────────────────────────────────────────────────────────────────
 
@@ -295,83 +295,118 @@ fun strengthScore(loads: List<Double>): Double {
     return (100 - streakPenalty - loadPenalty).coerceIn(0.0, 100.0)
 }
 
-// ── Punteggio ─────────────────────────────────────────────────────────────
+// ── Tempo di recupero ─────────────────────────────────────────────────────
 
 /**
- * Tetto dei fattori limitanti: tra sonno di stanotte, HRV e FC a riposo, quelli sotto LIMITER_RED_BELOW sono "rossi";
- * tetto = peggiore + 20 − 15 per ogni rosso oltre il primo (minimo 1). Null se nessuno è rosso.
- * Restituisce il tetto e i nomi dei fattori rossi (per la nota).
+ * Tempo di recupero (ore) che resta all'istante [at], come il "Tempo di recupero" di Garmin: in ordine di fine,
+ * ogni seduta impegnativa aggiunge 0,45 h per punto di carico e il debito cala di un'ora per ogni ora passata.
+ * Impegnativa = FC media almeno al 40% della riserva (o, senza FC, bici con IF ≥ 0,55): camminate e pesi leggeri no.
+ * Tarato su 13 giorni di Garmin: per esempio 98 di carico alle 12:30 → ~28 h la mattina dopo.
  */
-fun limitingCap(components: List<ReadinessComponent>): Pair<Int, List<String>>? {
+fun recoveryHours(activities: List<ActivityItem>, at: java.time.LocalDateTime, maxHr: Int?, restHr: Int?): Double {
     val r = CoachConfig.Readiness
-    val red = components.filter { it.name in r.LIMITING_COMPONENTS && it.score < r.LIMITER_RED_BELOW }
-    if (red.isEmpty()) return null
-    val cap = red.minOf { it.score } + r.LIMITER_OFFSET - r.LIMITER_EXTRA_RED * (red.size - 1)
-    return cap.roundToInt().coerceAtLeast(1) to red.map { "${it.name.lowercase()} (${it.score})" }
+    val from = at.minusDays(r.RECOVERY_LOOKBACK_DAYS)
+    fun demanding(a: ActivityItem): Boolean {
+        val hr = a.avgHr
+        if (hr != null && maxHr != null && restHr != null && maxHr > restHr) return (hr - restHr).toDouble() / (maxHr - restHr) >= r.RECOVERY_MIN_HRR
+        return (a.intensityFactor ?: 0.0) >= 0.55
+    }
+    val sessions = activities.mapNotNull { a ->
+        val start = a.start ?: return@mapNotNull null
+        val end = start.plusSeconds((a.durationSec ?: 0).toLong())
+        if (end.isAfter(at) || end.isBefore(from) || (a.load ?: 0) <= 0 || !demanding(a)) null else end to a.load!!
+    }.sortedBy { it.first }
+    var debt = 0.0
+    var last: java.time.LocalDateTime? = null
+    for ((end, load) in sessions) {
+        last?.let { debt = maxOf(0.0, debt - java.time.Duration.between(it, end).toMinutes() / 60.0) }
+        debt += r.RECOVERY_H_PER_LOAD * load
+        last = end
+    }
+    last?.let { debt = maxOf(0.0, debt - java.time.Duration.between(it, at).toMinutes() / 60.0) }
+    return debt
 }
+
+// ── Punteggio ─────────────────────────────────────────────────────────────
+
+/** Penalità del sonno di stanotte: 1,15 × (90 − punteggio), se sotto 90. */
+fun sleepPenalty(score: Double): Double = CoachConfig.Readiness.SLEEP_K * maxOf(0.0, CoachConfig.Readiness.SLEEP_REF - score)
+
+/** Penalità del sonno delle ultime notti: 0,7 × (85 − media), se sotto 85. */
+fun sleep3Penalty(avg: Double): Double = CoachConfig.Readiness.SLEEP3_K * maxOf(0.0, CoachConfig.Readiness.SLEEP3_REF - avg)
+
+fun recoveryPenalty(hours: Double): Double = minOf(CoachConfig.Readiness.RECOVERY_K * hours, CoachConfig.Readiness.RECOVERY_MAX_PENALTY)
+
+fun hrvPenalty(s: MarkerStatus): Double = interpolate(s.z, CoachConfig.Readiness.HRV_PENALTY)
+
+fun rhrPenalty(s: MarkerStatus): Double = interpolate(s.z, CoachConfig.Readiness.RHR_PENALTY)
+
+/** Trend: media dei z di tendenza (HRV così com'è, FC invertita); penalità solo se in calo. */
+fun trendPenalty(hrv: MarkerStatus?, rhr: MarkerStatus?): Double? {
+    val zs = listOfNotNull(hrv?.trendZ, rhr?.trendZ?.let { -it })
+    if (zs.isEmpty()) return null
+    return interpolate(zs.average(), CoachConfig.Readiness.TREND_PENALTY)
+}
+
+fun loadPenalty(atl: Double, ctl: Double): Double = interpolate(atl / ctl, CoachConfig.Readiness.LOAD_PENALTY)
 
 /** Calcola il punteggio; null se ci sono meno di 2 componenti con dati. */
 fun computeReadiness(input: ReadinessInput): Readiness? {
     val r = CoachConfig.Readiness
     val c = mutableListOf<ReadinessComponent>()
     val notes = mutableListOf<String>()
+    fun add(name: String, score: Double, penalty: Double, detail: String) {
+        val p = penalty.roundToInt()
+        c += ReadinessComponent(name, score.roundToInt().coerceIn(0, 100), 0.0, detail + (if (p > 0) " (−$p)" else ""), p)
+    }
 
     input.sleepLastNight?.let { n ->
-        c += ReadinessComponent("Sonno stanotte", nightSleepScore(n, input.sleepNeedH).score.roundToInt(), r.W_SLEEP_NIGHT, sleepDetail(n, input.sleepNeedH))
+        val sc = nightSleepScore(n, input.sleepNeedH).score
+        add("Sonno stanotte", sc, sleepPenalty(sc), sleepDetail(n, input.sleepNeedH))
     }
     if (input.sleepLast3.size >= 2) {
         val avg = input.sleepLast3.map { nightSleepScore(it, input.sleepNeedH).score }.average()
-        c += ReadinessComponent("Sonno 3 notti", avg.roundToInt(), r.W_SLEEP_3, "media ${fmt1(input.sleepLast3.map { it.hours }.average())} h")
+        add("Sonno 3 notti", avg, sleep3Penalty(avg), "media ${fmt1(input.sleepLast3.map { it.hours }.average())} h, punteggio ${avg.roundToInt()}")
+    }
+    input.recoveryHours?.let { h ->
+        add("Tempo di recupero", 100 - recoveryPenalty(h) * 2.5, recoveryPenalty(h), "${h.roundToInt()} h stimate alle ${r.RECOVERY_WAKE_HOUR}")
     }
 
     val hrv = hrvStatus(input.hrvSeries)
     val rhr = restingHrStatus(input.rhrSeries)
-    val physio = mutableListOf<Pair<Double, Double>>() // (punteggio, peso) per il confronto con il carico
     hrv?.let { s ->
-        val score = hrvScore(s)
-        physio += score to r.W_HRV
-        c += ReadinessComponent(
-            "HRV", score.roundToInt(), r.W_HRV,
-            "7 gg ${exp(s.recent).roundToInt()} ms, base ${exp(s.baseline.mean).roundToInt()} " +
+        add(
+            "HRV", hrvScore(s), hrvPenalty(s),
+            "7 gg ${exp(s.recent).roundToInt()} ms, base ${s.baseline.n} gg ${exp(s.baseline.mean).roundToInt()} " +
                 "(normale ${exp(s.baseline.mean - s.baseline.sd).roundToInt()}-${exp(s.baseline.mean + s.baseline.sd).roundToInt()}), " +
                 "${signed1(s.z)} DS" + (s.today?.let { "; oggi ${exp(it).roundToInt()}" } ?: ""),
         )
     }
     rhr?.let { s ->
-        val score = restingHrScore(s)
-        physio += score to r.W_RHR
-        c += ReadinessComponent(
-            "FC a riposo", score.roundToInt(), r.W_RHR,
+        add(
+            "FC a riposo", restingHrScore(s), rhrPenalty(s),
             "7 gg ${s.recent.roundToInt()}, base ${s.baseline.mean.roundToInt()} " +
                 "(normale ${(s.baseline.mean - s.baseline.sd).roundToInt()}-${(s.baseline.mean + s.baseline.sd).roundToInt()}), " +
                 "${signed1(s.z)} DS" + (s.today?.let { "; oggi ${it.roundToInt()}" } ?: ""),
         )
     }
-    trendScore(hrv, rhr)?.let { score ->
-        physio += score to r.W_TREND
+    trendPenalty(hrv, rhr)?.let { p ->
         val parts = listOfNotNull(
             hrv?.previous?.let { "HRV ${signedPct(exp(hrv.recent) / exp(it) - 1)}" },
             rhr?.previous?.let { "FC ${signed1(rhr.recent - it)} bpm" },
         )
-        c += ReadinessComponent("Trend", score.roundToInt(), r.W_TREND, parts.joinToString(", ") + " (7 gg vs 28 precedenti)")
+        add("Trend", trendScore(hrv, rhr) ?: 0.0, p, parts.joinToString(", ") + " (7 gg vs 28 precedenti)")
     }
 
-    if (input.atl != null && input.ctl != null) {
-        loadScore(input.atl, input.ctl)?.let { raw ->
-            var score = raw
-            val physioScore = physio.takeIf { it.isNotEmpty() }?.let { p -> p.sumOf { it.first * it.second } / p.sumOf { it.second } }
-            if (physioScore != null && raw >= r.LOAD_FRESH && physioScore < r.PHYSIO_POOR) {
-                score = minOf(raw, physioScore + r.LOAD_PHYSIO_MAX_GAP)
-                notes += "Carico basso ma recupero incompleto: possibile fatica non misurata (stress, malattia, palestra non registrata)"
-            } else if (physioScore != null && raw <= r.LOAD_HEAVY && physioScore >= r.PHYSIO_GOOD) {
-                notes += "Carico alto ma HRV e FC a riposo buone: stai assorbendo bene il lavoro"
-            }
-            val tsb = input.ctl - input.atl
-            c += ReadinessComponent(
-                "Carico", score.roundToInt(), r.W_LOAD,
-                "fatica ${input.atl.roundToInt()} / forma ${input.ctl.roundToInt()}, TSB ${if (tsb >= 0) "+" else ""}${tsb.roundToInt()}" +
-                    (if (score < raw) " (ridotto da ${raw.roundToInt()})" else ""),
-            )
+    if (input.atl != null && input.ctl != null && input.ctl >= r.MIN_CTL) {
+        val ratio = input.atl / input.ctl
+        val tsb = input.ctl - input.atl
+        add(
+            "Carico", interpolate(ratio, r.LOAD_RATIO_POINTS), loadPenalty(input.atl, input.ctl),
+            "fatica ${input.atl.roundToInt()} / forma ${input.ctl.roundToInt()}, TSB ${if (tsb >= 0) "+" else ""}${tsb.roundToInt()}",
+        )
+        if (ratio < r.LOAD_FRESH_RATIO && hrv != null && hrvPenalty(hrv) >= r.PHYSIO_POOR_PENALTY) {
+            notes += "Carico basso ma recupero incompleto: possibile fatica non misurata (stress, malattia, sonno, palestra non registrata)"
         }
     }
 
@@ -390,23 +425,15 @@ fun computeReadiness(input: ReadinessInput): Readiness? {
             input.strengthLoads.getOrNull(0)?.takeIf { it > 0 }?.let { add("carico ieri ${it.roundToInt()}") }
             input.muscleAtl?.takeIf { it >= 1 }?.let { add("fatica muscolare ${it.roundToInt()}") }
         }.joinToString(", ")
-        c += ReadinessComponent("Forza", strengthScore(input.strengthLoads).roundToInt(), r.W_STRENGTH, detail)
+        val sc = strengthScore(input.strengthLoads)
+        add("Forza", sc, r.STRENGTH_K * (100 - sc), detail)
     }
 
     if (c.size < r.MIN_COMPONENTS) return null
-    var score = (c.sumOf { it.score * it.weight } / c.sumOf { it.weight }).roundToInt()
-    limitingCap(c)?.let { (cap, names) ->
-        if (score > cap) {
-            notes += "Limitata a $cap da ${names.joinToString(" e ")}: un fattore basso non si compensa con gli altri"
-            score = cap
-        }
-    }
-    val blocked = isRecoveryBlocked(hrv, rhr)
-    if (blocked && score > r.BLOCK_MAX_SCORE) {
-        score = r.BLOCK_MAX_SCORE
-        notes.add(0, "HRV sotto e FC a riposo sopra la tua norma: prontezza limitata a ${r.BLOCK_MAX_SCORE}, qualunque sia il carico")
-    }
-    return Readiness(score, readinessLevel(score), c, notes, capped = blocked && score == r.BLOCK_MAX_SCORE)
+    val score = (100 - c.sumOf { it.penalty }).coerceIn(1, 100)
+    // Il fattore che toglie di più, come il messaggio di Garmin
+    c.filter { it.penalty >= 10 }.maxByOrNull { it.penalty }?.let { notes.add(0, "Pesa di più: ${it.name.lowercase()} (−${it.penalty})") }
+    return Readiness(score, readinessLevel(score), c, notes)
 }
 
 private fun signedPct(v: Double) = (if (v >= 0) "+" else "−") + "${(abs(v) * 100).roundToInt()}%"

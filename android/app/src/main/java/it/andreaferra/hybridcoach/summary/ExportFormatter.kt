@@ -107,11 +107,11 @@ fun exportMarkdown(summary: Summary, goal: String, generatedOn: LocalDate, quest
 
     summary.readiness?.let { r ->
         appendLine("## Prontezza di oggi: ${r.score}/100 (${r.level})")
-        appendLine("Punteggio calcolato dall'app (non è il Training Readiness di Garmin): media pesata dei componenti 0-100.")
+        appendLine("Punteggio calcolato dall'app con la logica del Training Readiness di Garmin: 100 meno le penalità dei componenti.")
         appendLine()
-        appendLine("| Componente | Punteggio | Peso | Dato |")
+        appendLine("| Componente | Punteggio | Penalità | Dato |")
         appendLine("|---|---|---|---|")
-        r.components.forEach { c -> appendLine("| ${c.name} | ${c.score} | ${(c.weight * 100).roundToInt()}% | ${c.detail.cell()} |") }
+        r.components.forEach { c -> appendLine("| ${c.name} | ${c.score} | ${if (c.penalty > 0) "−${c.penalty}" else "0"} | ${c.detail.cell()} |") }
         if (r.notes.isNotEmpty()) {
             appendLine()
             r.notes.forEach { appendLine("- ⚠ $it") }

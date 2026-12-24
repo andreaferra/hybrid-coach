@@ -155,36 +155,31 @@ private fun ReadinessInfoDialog(r: Readiness, onDismiss: () -> Unit) {
         title = { Text("Come si calcola") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Ogni componente vale da 0 a 100. Il punteggio è la loro media pesata: se un dato manca, il suo peso passa agli altri.")
+                Text(
+                    "Come il Training Readiness di Garmin: si parte da 100 e ogni fattore toglie punti, così un fattore " +
+                        "cattivo non viene compensato dagli altri. Numeri tarati sul confronto con Garmin."
+                )
                 listOf(
-                    "Sonno stanotte (20%)" to "Se Intervals riceve il punteggio del sonno di Garmin si usa quello. Altrimenti: durata rispetto al tuo bisogno (Profilo atleta, 7,5 h di default) 50%, sonno profondo 20% " +
-                        "(sotto i 40' il punteggio non supera 70), REM 15%, efficienza 15%. Fasi o REM mancanti non contano come zero: si usa solo ciò che c'è.",
-                    "Sonno 3 notti (10%)" to "Media dei punteggi delle ultime 3 notti: misura il debito di sonno.",
-                    "HRV (20%)" to "Media degli ultimi 7 giorni di ln(rMSSD) confrontata con la tua baseline di 60 giorni, in deviazioni standard (DS). " +
-                        "Alla baseline 75; −1 DS = 40; −2 DS = 10; +1 DS = 95.",
-                    "FC a riposo (10%)" to "Come l'HRV ma al contrario: una FC media dei 7 giorni sopra la baseline abbassa il punteggio.",
-                    "Trend (10%)" to "HRV e FC degli ultimi 7 giorni contro i 28 precedenti: un calo progressivo dell'HRV (o una FC che sale) pesa anche se oggi il valore è nella norma.",
-                    "Carico (15%)" to "Fatica (~7 giorni) divisa per forma (~42) del carico totale. Fino a 0,8 = fresco (100); 1,0 = 80; 1,3 = 40; oltre 1,5 = 10. " +
-                        "Se il carico dice \"fresco\" ma HRV/FC dicono il contrario, il componente si abbassa e compare un avviso.",
-                    "Forza (15%)" to "Giorni di palestra consecutivi fino a ieri (1 = −15, 2 = −30, 3 o più = −50) e carico delle ultime sedute " +
-                        "(un'ora a RPE 7 ieri = −30, l'altro ieri vale la metà).",
+                    "Sonno stanotte" to "Punteggio del sonno di Garmin (se Intervals lo riceve) o calcolato da durata rispetto al tuo bisogno, " +
+                        "profondo, REM ed efficienza. Toglie 1,15 punti per ogni punto sotto 90 (sonno 52 → −44).",
+                    "Sonno 3 notti" to "Media dei punteggi delle ultime 3 notti: toglie 0,7 per ogni punto sotto 85.",
+                    "Tempo di recupero" to "Ore di recupero ancora da smaltire alle 6 del mattino, come quelle di Garmin: ogni seduta impegnativa " +
+                        "(FC media almeno al 40% della riserva) ne aggiunge 0,45 per punto di carico e si smaltiscono un'ora per ora. " +
+                        "Toglie 0,7 punti per ora (al massimo 40). Le camminate non contano.",
+                    "HRV" to "Media degli ultimi 7 giorni di ln(rMSSD) contro la tua baseline di 180 giorni, in deviazioni standard (DS): " +
+                        "−0,5 DS = −4, −1 DS = −12, −1,5 DS (HRV \"bassa\" per Garmin) = −18, −2 DS = −25.",
+                    "FC a riposo" to "Media dei 7 giorni sopra la baseline di 60 giorni: +1 DS = −8, +2 DS = −15.",
+                    "Trend" to "HRV e FC degli ultimi 7 giorni contro i 28 precedenti: un calo progressivo toglie fino a 5 punti.",
+                    "Carico" to "Fatica (~7 giorni) divisa per forma (~42): toglie punti solo se supera 1,3 (1,5 = −10, 2 = −25). " +
+                        "Se il carico è basso ma l'HRV è bassa compare un avviso.",
+                    "Forza" to "Giorni di palestra consecutivi e carico delle ultime sedute: fino a −15 (tre giorni di fila).",
                 ).forEach { (title, body) ->
                     val comp = r.components.firstOrNull { title.startsWith(it.name) }
                     Column {
-                        Text(title + (comp?.let { " → oggi ${it.score}" } ?: " → nessun dato oggi"), fontWeight = FontWeight.Bold)
+                        Text(title + (comp?.let { " → oggi ${if (it.penalty > 0) "−${it.penalty}" else "0"}" } ?: " → nessun dato oggi"), fontWeight = FontWeight.Bold)
                         Text(body, style = MaterialTheme.typography.bodySmall)
                     }
                 }
-                Text(
-                    "Fattori limitanti: se sonno di stanotte, HRV o FC a riposo sono sotto 55, la prontezza non supera il " +
-                        "peggiore + 20 (−15 per ogni altro fattore basso): come in Garmin, un fattore rosso non si compensa con gli altri.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Text(
-                    "Regola di blocco: se l'HRV è sotto la tua norma di oltre 1 DS e la FC a riposo sopra di oltre 1 DS, " +
-                        "la prontezza non supera 55, qualunque sia il carico.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
                 Text("Fasce", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
                 BandsLegend()
                 Text(

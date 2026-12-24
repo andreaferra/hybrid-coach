@@ -142,62 +142,47 @@ class ReadinessTest {
     private val goodNight = SleepNightInput(8.0, StageMinutes(deep = 85, light = 270, rem = 110, awake = 15))
 
     @Test
-    fun `giornata riposata da punteggio alto`() {
+    fun `giornata riposata - nessuna penalita, punteggio alto`() {
         val r = computeReadiness(
             ReadinessInput(
                 sleepLastNight = goodNight, sleepLast3 = listOf(goodNight, goodNight, goodNight),
-                hrvSeries = hrvNormal, rhrSeries = rhrNormal, atl = 35.0, ctl = 50.0,
+                hrvSeries = hrvNormal, rhrSeries = rhrNormal, atl = 35.0, ctl = 50.0, recoveryHours = 0.0,
             )
         )!!
-        assertTrue("punteggio ${r.score}", r.score >= 75)
-        assertTrue(r.notes.isEmpty())
-        assertEquals(listOf("Sonno stanotte", "Sonno 3 notti", "HRV", "FC a riposo", "Trend", "Carico", "Forza"), r.components.map { it.name })
+        assertTrue("punteggio ${r.score}", r.score >= 85)
+        assertEquals(listOf("Sonno stanotte", "Sonno 3 notti", "Tempo di recupero", "HRV", "FC a riposo", "Trend", "Carico", "Forza"), r.components.map { it.name })
     }
 
     @Test
-    fun `regola di blocco - hrv sotto e fc sopra la baseline limitano a 55 anche con carico fresco`() {
-        val r = computeReadiness(
-            ReadinessInput(
-                sleepLastNight = goodNight, sleepLast3 = listOf(goodNight, goodNight),
-                hrvSeries = hrvNormal.withLast(1, 38.0), rhrSeries = rhrNormal.withLast(1, 60.0),
-                atl = 20.0, ctl = 50.0, // TSB +30: carico molto fresco
-            )
-        )!!
-        assertTrue(isRecoveryBlocked(hrvStatus(hrvNormal.withLast(1, 38.0)), restingHrStatus(rhrNormal.withLast(1, 60.0))))
-        assertEquals(55, r.score)
-        assertTrue(r.capped)
-        assertTrue(r.notes.first().contains("55"))
+    fun `penalita - sonno, recupero, HRV e carico`() {
+        assertEquals(43.7, sleepPenalty(52.0), 0.01) // 1,15 × 38
+        assertEquals(0.0, sleepPenalty(92.0), 0.0)
+        assertEquals(7.0, sleep3Penalty(75.0), 0.01) // 0,7 × 10
+        assertEquals(14.0, recoveryPenalty(20.0), 0.01)
+        assertEquals(40.0, recoveryPenalty(80.0), 0.0) // massimo
+        assertEquals(0.0, loadPenalty(60.0, 50.0), 0.0) // 1,2: nessuna penalità
+        assertEquals(10.0, loadPenalty(75.0, 50.0), 0.01) // 1,5
+        assertEquals(0.0, hrvPenalty(hrvStatus(hrvNormal)!!), 3.0)
+        assertTrue(hrvPenalty(hrvStatus(steady(45.0, 4.0).withLast(7, 39.0))!!) in 10.0..20.0) // tra −1 e −1,5 DS = "bassa"
     }
 
     @Test
-    fun `niente blocco se solo uno dei due e fuori norma`() {
-        assertFalse(isRecoveryBlocked(hrvStatus(hrvNormal.withLast(1, 38.0)), restingHrStatus(rhrNormal)))
+    fun `un fattore cattivo non si compensa - la media pesata lo faceva`() {
+        // Sonno 42 con tutto il resto perfetto: prima ≈ 70, ora 100 − 55 − … sotto 50
+        val bad = SleepNightInput(5.5, deviceScore = 42.0)
+        val r = computeReadiness(ReadinessInput(sleepLastNight = bad, hrvSeries = hrvNormal, rhrSeries = rhrNormal, atl = 35.0, ctl = 50.0, recoveryHours = 0.0))!!
+        assertTrue("punteggio ${r.score}", r.score < 50)
+        assertTrue(r.notes.first().startsWith("Pesa di più: sonno stanotte"))
     }
 
     @Test
-    fun `carico fresco ma fisiologia scarsa - avviso e Carico ridotto`() {
-        val r = computeReadiness(
-            ReadinessInput(
-                hrvSeries = hrvNormal.withLast(7, 40.0), rhrSeries = rhrNormal.withLast(7, 58.0),
-                atl = 30.0, ctl = 50.0, // rapporto 0,6 → 100 di carico
-            )
-        )!!
-        val load = r.components.first { it.name == "Carico" }
-        assertTrue("carico ${load.score}", load.score < 70)
-        assertTrue(load.detail.contains("ridotto da 100"))
+    fun `carico basso ma HRV bassa - avviso`() {
+        val r = computeReadiness(ReadinessInput(hrvSeries = steady(45.0, 4.0).withLast(7, 37.0), rhrSeries = rhrNormal, atl = 30.0, ctl = 50.0))!!
         assertTrue(r.notes.any { it.startsWith("Carico basso ma recupero incompleto") })
     }
 
     @Test
-    fun `carico e fatica - rapporto ATL su CTL`() {
-        assertEquals(100.0, loadScore(30.0, 50.0)!!, 0.01)
-        assertEquals(80.0, loadScore(50.0, 50.0)!!, 0.01)
-        assertEquals(40.0, loadScore(65.0, 50.0)!!, 0.01)
-        assertNull(loadScore(3.0, 2.0))
-    }
-
-    @Test
-    fun `i dati mancanti non contano e i pesi si ridistribuiscono`() {
+    fun `i dati mancanti non tolgono punti`() {
         val r = computeReadiness(ReadinessInput(sleepLastNight = SleepNightInput(8.0), atl = 40.0, ctl = 50.0))!!
         assertEquals(listOf("Sonno stanotte", "Carico", "Forza"), r.components.map { it.name })
         assertEquals(100, r.score)
@@ -210,10 +195,37 @@ class ReadinessTest {
     }
 
     @Test
-    fun `dettaglio hrv in ms con range normale`() {
-        val r = computeReadiness(ReadinessInput(hrvSeries = hrvNormal, atl = 40.0, ctl = 50.0))!!
-        val d = r.components.first { it.name == "HRV" }.detail
-        assertTrue(d, d.contains("base ${exp((ln(45.0) + ln(55.0)) / 2).roundToInt()}") && d.contains("normale"))
+    fun `dettaglio hrv in ms con range normale e penalita`() {
+        val r = computeReadiness(ReadinessInput(hrvSeries = steady(45.0, 4.0).withLast(7, 39.0), atl = 40.0, ctl = 50.0))!!
+        val c = r.components.first { it.name == "HRV" }
+        assertTrue(c.detail, c.detail.contains("normale") && c.detail.endsWith("(−${c.penalty})"))
+    }
+
+    // ── Tempo di recupero ──
+
+    private fun session(day: Int, h: Int, m: Int, min: Int, load: Int, hr: Int, kind: ActivityKind = ActivityKind.RIDE) = ActivityItem(
+        ActivitySource.INTERVALS, kind, java.time.LocalDate.of(2026, 12, day), java.time.LocalDateTime.of(2026, 12, day, h, m),
+        "x", min * 60, load = load, avgHr = hr,
+    )
+
+    @Test
+    fun `tempo di recupero - caso reale 11-12 dicembre come Garmin`() {
+        // 11/12: MyWhoosh 10:31 per 119' (carico 98, FC 138) + camminate (FC 92-101, escluse). Garmin il 12 alle 6: 28 h
+        val acts = listOf(session(11, 10, 31, 119, 98, 138), session(11, 15, 17, 28, 9, 92, ActivityKind.WALK), session(11, 23, 50, 30, 7, 92, ActivityKind.WALK))
+        val h = recoveryHours(acts, java.time.LocalDateTime.of(2026, 12, 12, 6, 0), 170, 55)
+        assertEquals(98 * 0.45 - 17.5, h, 0.1) // ≈ 26,6
+        // 24 ore dopo: ancora un paio d'ore, poi zero
+        assertEquals(2.6, recoveryHours(acts, java.time.LocalDateTime.of(2026, 12, 13, 6, 0), 170, 55), 0.1)
+        assertEquals(0.0, recoveryHours(acts, java.time.LocalDateTime.of(2026, 12, 14, 6, 0), 170, 55), 0.0)
+    }
+
+    @Test
+    fun `tempo di recupero - le sedute si sommano, le attivita future non contano`() {
+        val acts = listOf(session(15, 13, 9, 61, 67, 140), session(16, 12, 37, 53, 50, 132))
+        val h = recoveryHours(acts, java.time.LocalDateTime.of(2026, 12, 17, 6, 0), 170, 55)
+        // 15/12 14:10 → 30,15 h; al 16/12 13:30 ne restano 6,8 + 22,5 = 29,3; alle 6 del 17 ≈ 12,8
+        assertEquals(12.8, h, 0.3)
+        assertEquals(0.0, recoveryHours(acts, java.time.LocalDateTime.of(2026, 12, 15, 6, 0), 170, 55), 0.0)
     }
 
     @Test
@@ -241,28 +253,34 @@ class ReadinessTest {
         assertEquals(52.0, nightSleepScore(n, 7.5).score, 0.0)
     }
 
+    /**
+     * Confronto reale 12-24/12/2026: Garmin (Training Readiness, punteggio sonno, tempo di recupero), HRV "bassa"
+     * tutti i giorni. Con la media pesata l'app stava in media 22 punti sopra (fino a +45 nei giorni brutti).
+     */
     @Test
-    fun `fattori limitanti - tetto dal peggiore, meno 15 per ogni altro rosso`() {
-        fun comp(name: String, score: Int) = ReadinessComponent(name, score, 0.1, "")
-        assertNull(limitingCap(listOf(comp("HRV", 60), comp("Carico", 10)))) // il carico non limita
-        assertEquals(45, limitingCap(listOf(comp("HRV", 25), comp("Sonno stanotte", 70)))!!.first)
-        assertEquals(30, limitingCap(listOf(comp("HRV", 25), comp("Sonno stanotte", 52)))!!.first)
-    }
-
-    @Test
-    fun `caso reale 10 dicembre - sonno Garmin 52 e HRV bassa con carico basso danno circa 29 come Garmin`() {
-        val night = SleepNightInput(6.8, deviceScore = 52.0)
-        val hrv = steady(45.0, 4.0).withLast(7, 39.0)
-        val r = computeReadiness(
-            ReadinessInput(
-                sleepLastNight = night, sleepLast3 = listOf(night, SleepNightInput(7.0, deviceScore = 65.0), SleepNightInput(7.2, deviceScore = 70.0)),
-                hrvSeries = hrv, rhrSeries = rhrNormal, atl = 30.0, ctl = 50.0, // carico acuto basso
-            )
-        )!!
-        val hrvScore = r.components.first { it.name == "HRV" }.score
-        assertTrue("HRV $hrvScore", hrvScore < 40)
-        assertTrue("prontezza ${r.score}", r.score in 20..35) // Garmin: 29
-        assertTrue(r.notes.any { it.startsWith("Limitata a") })
+    fun `confronto con Garmin su 13 giorni - errore medio sotto 8 e giorni brutti davvero bassi`() {
+        // giorno → (Garmin, sonno Garmin, ore di recupero Garmin)
+        val g = mapOf(
+            10 to Triple(30, 52, 1), 11 to Triple(17, 42, 4), 12 to Triple(1, 40, 28), 13 to Triple(35, 67, 5), 14 to Triple(49, 82, 0),
+            15 to Triple(62, 73, 0), 16 to Triple(46, 76, 12), 17 to Triple(33, 63, 8), 18 to Triple(10, 48, 2), 19 to Triple(12, 63, 21),
+            20 to Triple(37, 73, 0), 21 to Triple(45, 70, 0), 22 to Triple(53, 75, 0), 23 to Triple(62, 82, 0), 24 to Triple(63, 76, 6),
+        )
+        val hrvLow = steady(45.0, 4.0).withLast(7, 39.0)
+        val errors = (12..24).map { d ->
+            val (garmin, sleep, rec) = g.getValue(d)
+            val nights = (0..2).map { SleepNightInput(7.0, deviceScore = g.getValue(d - it).second.toDouble()) }
+            val r = computeReadiness(
+                ReadinessInput(
+                    sleepLastNight = nights[0], sleepLast3 = nights, hrvSeries = hrvLow, rhrSeries = rhrNormal,
+                    atl = 47.0, ctl = 42.0, recoveryHours = rec.toDouble(),
+                )
+            )!!
+            if (garmin < 20) assertTrue("giorno $d: app ${r.score}, Garmin $garmin", r.score < 25)
+            (r.score - garmin).toDouble()
+        }
+        val mae = errors.map { kotlin.math.abs(it) }.average()
+        assertTrue("errore medio $mae, scarti $errors", mae < 7)
+        assertTrue("non più sistematicamente sopra: media ${errors.average()}", kotlin.math.abs(errors.average()) < 5)
     }
 
     @Test
