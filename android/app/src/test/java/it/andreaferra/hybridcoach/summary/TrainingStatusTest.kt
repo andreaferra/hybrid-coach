@@ -86,13 +86,47 @@ class TrainingStatusTest {
     }
 
     @Test
-    fun `VO2max stimato dalla potenza - trend e etichetta`() {
-        assertEquals(1, vo2Change(46.2, 45.0))
-        assertEquals(0, vo2Change(45.5, 45.0))
-        assertEquals(-1, vo2Change(43.9, 45.0))
-        val s = trainingStatus(hrv(0.0), 50.0, 50.0, 50.0, 350.0, vo2Today = 44.67, vo2Trend = 1, focus = null, vo2Estimated = true)!!
+    fun `VO2max Garmin - vale l'ultimo valore noto, trend solo con due letture diverse`() {
+        val byDay = mapOf(today.minusDays(12) to 46.0)
+        assertEquals(today.minusDays(12) to 46.0, lastKnownVo2max(byDay, today))
+        assertNull(lastKnownVo2max(mapOf(today.minusDays(91) to 46.0), today)) // troppo vecchio
+        // una sola lettura: oggi e 28 giorni fa "vedono" la stessa → trend non valutabile, non "stabile"
+        assertNull(garminVo2Trend(mapOf(today.minusDays(40) to 46.0), today))
+        assertEquals(1, garminVo2Trend(mapOf(today.minusDays(50) to 45.0, today.minusDays(3) to 46.0), today))
+        assertEquals(0, garminVo2Trend(mapOf(today.minusDays(50) to 46.0, today.minusDays(3) to 46.0), today))
+    }
+
+    private fun steadyRide(daysAgo: Long, watts: Int, hr: Int) = ActivityItem(
+        ActivitySource.MYWHOOSH, ActivityKind.RIDE, today.minusDays(daysAgo), LocalDateTime.of(today.minusDays(daysAgo), java.time.LocalTime.of(6, 30)),
+        "MyWhoosh", 3600, avgW = watts, normalizedW = watts + 5, avgHr = hr,
+    )
+
+    @Test
+    fun `VO2max da FC e potenza di un'uscita regolare`() {
+        // 86 kg, 160 W → VO2 27,1; FC 130 con riposo 55 e max 185 → %HRR 0,577 → VO2max ≈ 44,4
+        assertEquals(44.4, vo2maxFromRide(steadyRide(1, 160, 130), 86.0, 185, 55)!!, 0.1)
+        assertNull(vo2maxFromRide(steadyRide(1, 160, 70), 86.0, 185, 55)) // FC troppo bassa: relazione non affidabile
+        assertNull(vo2maxFromRide(steadyRide(1, 160, 130).copy(durationSec = 600), 86.0, 185, 55)) // troppo corta
+        assertNull(vo2maxFromRide(steadyRide(1, 160, 130).copy(normalizedW = 220), 86.0, 185, 55)) // troppo irregolare
+        assertNull(vo2maxFromRide(steadyRide(1, 160, 130), null, 185, 55))
+    }
+
+    @Test
+    fun `trend stimato - mediana 4 settimane contro le 4 prima, robusto a un'uscita anomala`() {
+        val rides = listOf(
+            steadyRide(40, 160, 132), steadyRide(35, 160, 131), steadyRide(30, 160, 133), // prima: FC più alta a parità di watt
+            steadyRide(10, 160, 124), steadyRide(6, 160, 125), steadyRide(2, 160, 90), // dopo: FC più bassa; l'ultima anomala
+        )
+        val (now, trend) = estimatedVo2Trend(rides, today, 86.0, 185, 55)!!
+        assertTrue("stima $now", now in 45.0..60.0)
+        assertEquals(1, trend)
+        assertNull(estimatedVo2Trend(rides.take(1), today, 86.0, 185, 55)) // una sola uscita: niente stima
+    }
+
+    @Test
+    fun `VO2max - etichetta con data Garmin o trend stimato`() {
+        val s = trainingStatus(hrv(0.0), 50.0, 50.0, 50.0, 350.0, vo2Today = 46.0, vo2Trend = 1, focus = null, vo2Estimated = true, vo2Date = today.minusDays(12))!!
         assertEquals(TrainingState.PRODUCTIVE, s.state)
-        assertEquals("≈44,7 ▲ in aumento (stima dalla potenza sui 5')", s.factors.first { it.first == "VO2max" }.second)
-        assertTrue(s.vo2Estimated)
+        assertEquals("46 ▲ in aumento (Garmin, 28/11) (trend stimato da FC e potenza)", s.factors.first { it.first == "VO2max" }.second)
     }
 }

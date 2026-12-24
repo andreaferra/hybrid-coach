@@ -25,7 +25,6 @@ import it.andreaferra.hybridcoach.hevy.volumeKg
 import it.andreaferra.hybridcoach.hevy.workingSetCount
 import it.andreaferra.hybridcoach.intervals.IntervalsActivity
 import it.andreaferra.hybridcoach.intervals.IntervalsClient
-import it.andreaferra.hybridcoach.intervals.bestVo2max
 import it.andreaferra.hybridcoach.intervals.zoneSeconds
 import it.andreaferra.hybridcoach.mywhoosh.MyWhooshActivity
 import it.andreaferra.hybridcoach.mywhoosh.MyWhooshClient
@@ -197,14 +196,18 @@ class SummaryRepository(
             warnings += "${merge.warmups} attività subito prima di un'altra dello stesso tipo: segnate come possibile riscaldamento"
         }
 
-        // ── Recupero: HRV preferibilmente da Intervals (Garmin), FC a riposo e sonno da Health Connect ──
+        // ── Recupero: HRV da una sola fonte (Intervals/Garmin se basta), FC a riposo e sonno da Health Connect ──
+        val hrvByDay = singleSourceHrv(
+            wellnessByDay.mapNotNull { (d, w) -> if (d != null && w.hrv != null) d to w.hrv else null }.toMap(),
+            hcRecovery.mapNotNull { (d, r) -> r.hrvMs?.let { d to it } }.toMap(),
+        )
         val recoveryAll = (0 until baselineDays).map { offset ->
             val d = today.minusDays((baselineDays - 1 - offset).toLong())
             val hc = hcRecovery[d]
             val w = wellnessByDay[d]
             DailyRecovery(
                 date = d,
-                hrvMs = w?.hrv ?: hc?.hrvMs,
+                hrvMs = hrvByDay[d],
                 restingHr = hc?.restingHr ?: w?.restingHR?.toLong(),
                 sleepHours = hc?.sleepHours ?: w?.sleepSecs?.let { it / 3600.0 },
                 sleepStages = hc?.sleepStages,
@@ -329,25 +332,17 @@ class SummaryRepository(
             val date = parseInstant(w.startTime)?.atZone(zone)?.toLocalDate() ?: return@flatMap emptyList()
             w.best1Rms().map { (name, kg) -> LiftSample(name, date, kg) }
         }
-        // VO2max: quello di Garmin (benessere Intervals); se manca, stima dalla potenza sui 5' (curve di Intervals)
+        // VO2max: ultimo valore Garmin noto (benessere Intervals); trend da Garmin se ci sono due letture,
+        // altrimenti stimato dalla relazione FC-potenza delle uscite in bici
         val vo2ByDay = recoveryAll.mapNotNull { r -> r.vo2max?.let { r.date to it } }.toMap()
-        var vo2Today = (0L..6L).firstNotNullOfOrNull { vo2ByDay[today.minusDays(it)] }
-        var vo2Trend = vo2maxTrend(vo2ByDay, today)
+        val garminVo2 = lastKnownVo2max(vo2ByDay, today)
+        var vo2Today = garminVo2?.second
+        var vo2Trend = garminVo2Trend(vo2ByDay, today)
         var vo2Estimated = false
-        if (vo2Trend == null && useIntervals) {
-            val days = CoachConfig.TrainingStatus.VO2_TREND_DAYS
-            // Bici all'aperto e virtuale (MyWhoosh) sono tipi diversi su Intervals: si tiene la stima migliore
-            suspend fun estimate(newest: LocalDate): Double? = runCatching {
-                bestVo2max(
-                    listOf("Ride", "VirtualRide").flatMap { intervals.powerCurve(s.intervalsAthleteId, s.intervalsApiKey, it, newest, days) },
-                    weight.lastOrNull()?.kg,
-                )
-            }.onFailure { warnings += "Curve di potenza Intervals non disponibili: ${it.message}" }.getOrNull()
-            val now = estimate(today)
-            if (now != null) {
-                val before = estimate(today.minusDays(days))
-                vo2Today = now
-                vo2Trend = before?.let { vo2Change(now, it) }
+        if (vo2Trend == null) {
+            estimatedVo2Trend(activitiesWithLoad, today, weight.lastOrNull()?.kg, params.maxHr, params.restHr)?.let { (est, trend) ->
+                if (vo2Today == null) vo2Today = est
+                vo2Trend = trend
                 vo2Estimated = true
             }
         }
@@ -360,6 +355,8 @@ class SummaryRepository(
                 vo2Trend = vo2Trend,
                 focus = loadFocus(activitiesWithLoad, today),
                 vo2Estimated = vo2Estimated,
+                vo2Date = garminVo2?.first?.takeIf { it.isBefore(today.minusDays(6)) },
+                vo2ValueEstimated = garminVo2 == null && vo2Today != null,
             )
         }
         val strengthLevel = loadToday?.let { strengthFitness(it.strengthCtl, strengthProgress(liftSamples, today), loadBefore?.strengthCtl) }

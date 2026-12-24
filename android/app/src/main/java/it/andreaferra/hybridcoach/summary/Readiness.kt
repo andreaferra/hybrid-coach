@@ -153,6 +153,14 @@ fun markerStatus(series: List<Double?>, minSd: Double): MarkerStatus? {
     )
 }
 
+/**
+ * HRV da una sola fonte: Intervals (Garmin, notturna) se ha almeno MIN_BASELINE_VALUES giorni, altrimenti Health Connect.
+ * Mescolarle giorno per giorno falsa la baseline: le app scrivono misure diverse (notturna, a campione di giorno…)
+ * con valori anche molto lontani, e media e deviazione standard ne escono "a caso".
+ */
+fun singleSourceHrv(intervals: Map<java.time.LocalDate, Double>, healthConnect: Map<java.time.LocalDate, Double>): Map<java.time.LocalDate, Double> =
+    if (intervals.count { it.value > 0 } >= CoachConfig.Readiness.MIN_BASELINE_VALUES || healthConnect.isEmpty()) intervals else healthConnect
+
 /** HRV su scala logaritmica: ln(rMSSD) rende la distribuzione simmetrica (cali e aumenti pesano uguale). */
 fun hrvStatus(hrvMs: List<Double?>): MarkerStatus? =
     markerStatus(hrvMs.map { v -> v?.takeIf { it > 0 }?.let { ln(it) } }, CoachConfig.Readiness.MIN_SD_LN_HRV)

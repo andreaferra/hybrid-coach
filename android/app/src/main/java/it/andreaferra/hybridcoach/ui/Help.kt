@@ -305,9 +305,10 @@ object Help {
     val TRAINING_STATUS = HelpText(
         "Stato dell'allenamento",
         "Riproduce la logica del Training Status di Garmin con i dati dell'app (il valore di Garmin non si può leggere).\n\n" +
-            "Fattori: VO2max di Garmin (via Intervals) e il suo trend su 4 settimane (se Garmin non lo manda, succede spesso " +
-            "con quello della bici, è stimato dalla miglior potenza sui 5 minuti delle ultime 4 settimane contro le 4 prima, " +
-            "segnato ≈: il valore non coincide con Garmin, il trend sì), stato HRV (media 7 giorni contro la tua " +
+            "Fattori: VO2max di Garmin (via Intervals; vale l'ultimo valore ricevuto, Garmin lo manda solo quando cambia). " +
+            "Il trend su 4 settimane viene da due letture Garmin diverse; se non ci sono, è stimato dalle tue uscite in bici " +
+            "regolari con potenza e FC (a parità di watt, FC più bassa = VO2max più alto), mediana delle ultime 4 settimane " +
+            "contro le 4 prima. Poi stato HRV (media 7 giorni contro la tua " +
             "norma di 60 giorni), carico acuto (somma 7 giorni; fatica/forma sotto 0,8 basso, fino a 1,3 ottimale, oltre 1,5 " +
             "molto alto) e Load Focus (come si divide il carico aerobico delle ultime 4 settimane: range ottimali aerobico basso " +
             "55-75%, alto 20-35%, anaerobico 5-15%).\n\n" +

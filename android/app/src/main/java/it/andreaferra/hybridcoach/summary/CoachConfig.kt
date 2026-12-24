@@ -19,8 +19,9 @@ object CoachConfig {
      *   4 = prontezza con fattori limitanti e punteggio del sonno dell'orologio
      *   5 = stato dell'allenamento aerobico come Garmin (al posto del punteggio aerobico)
      *   6 = VO2max stimato dalla potenza quando Garmin non lo manda
+     *   7 = HRV da una sola fonte; VO2max Garmin "ultimo valore noto" e trend stimato da FC e potenza
      */
-    const val FORMULA_VERSION = 6
+    const val FORMULA_VERSION = 7
 
     /** Export per AI: vedi ExportFormatter.kt. */
     object Export {
@@ -140,11 +141,29 @@ object CoachConfig {
         const val VO2_CHANGE = 1.0
         const val VO2_TREND_DAYS = 28L
         /**
-         * Senza VO2max di Garmin: stima dalla miglior potenza sui 5 minuti delle ultime 4 settimane (Intervals) con la
-         * formula ACSM per la bici, VO2max ≈ 10,8 × W/kg + 7; il trend confronta le 4 settimane con le 4 precedenti.
+         * Garmin manda il VO2max solo quando lo aggiorna: vale l'ultimo valore noto, se non più vecchio di questi giorni.
+         */
+        const val VO2_MAX_AGE_DAYS = 90L
+        /**
+         * Senza due valori Garmin da confrontare, il trend si stima da ogni uscita in bici con potenza e FC (metodo
+         * della relazione FC-potenza, come Firstbeat/Garmin):
+         *   VO2 all'uscita = 10,8 × W medi / kg + 7 (ACSM, cicloergometro)
+         *   %HRR = (FC media − FC riposo) / (FC max − FC riposo) ≈ %VO2 di riserva (Swain)
+         *   VO2max ≈ 3,5 + (VO2 − 3,5) / %HRR
+         * Si usano solo uscite regolari e submassimali, dove la relazione è affidabile.
          */
         const val VO2_FROM_POWER_SLOPE = 10.8
         const val VO2_FROM_POWER_INTERCEPT = 7.0
+        const val VO2_REST = 3.5
+        const val VO2_EST_MIN_DURATION_SEC = 20 * 60
+        val VO2_EST_HRR_RANGE = 0.40..0.90
+        /** Uscite troppo irregolari (NP / potenza media oltre questo) falsano la FC media. */
+        const val VO2_EST_MAX_VARIABILITY = 1.15
+        val VO2_EST_PLAUSIBLE = 20.0..85.0
+        /** Uscite minime per finestra (4 settimane) per fidarsi della mediana. */
+        const val VO2_EST_MIN_RIDES = 2
+        /** La stima è più rumorosa del valore Garmin: serve una variazione maggiore per dire aumento/calo. */
+        const val VO2_EST_CHANGE = 1.5
         /** Load Focus: ultime 4 settimane; quota del carico aerobico per fascia, range ottimali. */
         const val FOCUS_DAYS = 28L
         val FOCUS_LOW_RANGE = 0.55..0.75

@@ -264,4 +264,14 @@ class ReadinessTest {
         assertTrue("prontezza ${r.score}", r.score in 20..35) // Garmin: 29
         assertTrue(r.notes.any { it.startsWith("Limitata a") })
     }
+
+    @Test
+    fun `HRV da una sola fonte - Intervals se basta, altrimenti Health Connect, mai mescolate`() {
+        val d0 = java.time.LocalDate.of(2026, 12, 1)
+        val intervals = (0L until 20L).associate { d0.plusDays(it) to 40.0 }
+        val hc = (0L until 30L).associate { d0.plusDays(it) to 80.0 }
+        assertEquals(intervals, singleSourceHrv(intervals, hc)) // i giorni senza Intervals restano vuoti, non presi da HC
+        assertEquals(hc, singleSourceHrv(intervals.entries.take(5).associate { it.toPair() }, hc))
+        assertEquals(intervals, singleSourceHrv(intervals, emptyMap()))
+    }
 }
