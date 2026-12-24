@@ -21,23 +21,35 @@ private data class GhRelease(@SerialName("tag_name") val tag: String, @SerialNam
 fun buildNumberFromTag(tag: String): Int? = tag.removePrefix("build-").toIntOrNull()
 
 /**
- * Controlla l'ultima release su GitHub. Il repo è privato: serve un token personale
- * (fine-grained, sola lettura "Contents" sul repo hybrid-coach), salvato cifrato.
+ * Controlla l'ultima release su GitHub. Il repo è pubblico: il token non serve. Se ce n'è uno salvato (dai tempi del
+ * repo privato) si prova con quello; se GitHub lo rifiuta (scaduto o revocato → 401) si riprova senza, invece di
+ * dare errore.
  */
 class UpdateChecker(private val http: OkHttpClient) {
     private val json = Json { ignoreUnknownKeys = true }
 
-    suspend fun latest(token: String): ReleaseInfo? = withContext(Dispatchers.IO) {
+    suspend fun latest(token: String?): ReleaseInfo? = withContext(Dispatchers.IO) {
+        val withToken = token?.takeIf { it.isNotBlank() }
+        val body = fetch(withToken)
+            ?: (if (withToken != null) fetch(null) else null)
+            ?: throw IOException("GitHub non raggiungibile o repo non accessibile")
+        // GitHub non le ordina per numero di build: si prende quella con il numero più alto
+        latestOf(json.decodeFromString<List<GhRelease>>(body).map { it.tag to it.url })
+    }
+
+    /** Corpo della risposta, o null se GitHub rifiuta l'accesso (401/403/404). Altri errori: eccezione. */
+    private fun fetch(token: String?): String? {
         val request = Request.Builder()
             .url(RELEASES_API)
-            .header("Authorization", "Bearer $token")
             .header("Accept", "application/vnd.github+json")
+            .apply { if (token != null) header("Authorization", "Bearer $token") }
             .build()
-        http.newCall(request).execute().use { resp ->
-            if (resp.code == 401 || resp.code == 404) throw IOException("Token GitHub non valido o senza accesso al repo")
-            if (!resp.isSuccessful) throw IOException("GitHub ha risposto ${resp.code}")
-            // GitHub non le ordina per numero di build: si prende quella con il numero più alto
-            latestOf(json.decodeFromString<List<GhRelease>>(resp.body?.string().orEmpty()).map { it.tag to it.url })
+        return http.newCall(request).execute().use { resp ->
+            when {
+                resp.code == 401 || resp.code == 403 || resp.code == 404 -> null
+                !resp.isSuccessful -> throw IOException("GitHub ha risposto ${resp.code}")
+                else -> resp.body?.string().orEmpty()
+            }
         }
     }
 }

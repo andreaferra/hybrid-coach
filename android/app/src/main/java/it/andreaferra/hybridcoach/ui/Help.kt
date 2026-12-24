@@ -390,7 +390,7 @@ object Help {
         "Aggiornamenti",
         "Ogni modifica pubblicata crea una nuova build sulla pagina Releases di GitHub. Le build dalla 15 in poi " +
             "si installano sopra la precedente senza perdere i dati.\n\n" +
-            "Il repo è privato: per il controllo automatico serve un token GitHub di sola lettura, salvato cifrato. " +
+            "Il repo è pubblico: il controllo funziona senza token (un token salvato si usa solo se ancora valido). " +
             "Senza token puoi sempre aprire la pagina download."
     )
 

@@ -329,8 +329,8 @@ fun SettingsScreen(vm: SettingsViewModel, exportVm: ExportViewModel) {
             }
             updateStatus?.let { StatusText(it) }
             Text(
-                "Il repo è privato: per il controllo automatico serve un token GitHub (github.com > Settings > Developer settings > " +
-                    "Fine-grained tokens, solo repo hybrid-coach, permesso Contents: sola lettura). Viene salvato cifrato.",
+                "Il repo è pubblico: il controllo funziona senza token. Un token GitHub salvato (cifrato) si usa solo se valido; " +
+                    "se è scaduto viene ignorato.",
                 style = MaterialTheme.typography.bodySmall, color = HcColors.Muted,
             )
             OutlinedTextField(

@@ -88,7 +88,7 @@ class TodayViewModel(private val c: AppContainer) : ViewModel() {
     }
 
     private suspend fun checkUpdate() {
-        val token = c.settings.current().githubToken.takeIf { it.isNotBlank() } ?: return
+        val token = c.settings.current().githubToken
         _update.value = runCatching { c.updates.latest(token) }.getOrNull()?.takeIf { it.buildNumber > BuildConfig.VERSION_CODE }
     }
 }
@@ -275,10 +275,6 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
         _updateUrl.value = null
         viewModelScope.launch {
             val token = c.settings.current().githubToken
-            if (token.isBlank()) {
-                _updateStatus.value = "Serve un token GitHub (vedi sotto) oppure apri la pagina delle release"
-                return@launch
-            }
             _updateStatus.value = runCatching { c.updates.latest(token) }.fold(
                 { r ->
                     when {
