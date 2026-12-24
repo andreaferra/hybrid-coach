@@ -81,6 +81,14 @@ object Help {
             "Se la stessa uscita arriva anche da un'altra fonte, l'app ne tiene una sola.\n\n" +
             "Usa API non ufficiali: MyWhoosh può cambiarle e il collegamento può smettere di funzionare.",
     )
+    val MYWHOOSH2GARMIN = HelpText(
+        "Sincronizza su Garmin",
+        "Chiede all'app MyWhoosh2Garmin di caricare subito su Garmin Connect le nuove uscite MyWhoosh (come il suo controllo " +
+            "automatico, ma adesso). L'esito arriva con una notifica di MyWhoosh2Garmin. Dopo qualche minuto Garmin le passa " +
+            "a Intervals: aggiorna il riepilogo per vederle con potenza e carico.\n\n" +
+            "Serve MyWhoosh2Garmin installata, aggiornata e con l'accesso a MyWhoosh e Garmin fatto. Il login a MyWhoosh di " +
+            "questa schermata è separato: serve solo a Hybrid Coach per leggere le uscite."
+    )
     val MYWHOOSH_EMAIL = HelpText("Email MyWhoosh", "L'email con cui accedi all'app MyWhoosh.")
     val MYWHOOSH_PASSWORD = HelpText(
         "Password MyWhoosh",

@@ -41,6 +41,7 @@ Tutto il codice è in `android/app/src/main/java/it/andreaferra/hybridcoach/`:
 | `health/DailyRecovery.kt` | Recupero di un giorno (HRV, FC riposo, sonno, fasi) |
 | `data/SecretBox.kt` | Cifratura AES-GCM con chiave nell'Android Keystore (EncryptedSharedPreferences è deprecato) |
 | `hevy/HevyClient.kt`, `HevyMapping.kt` | API pubblica Hevy (`GET /v1/workouts`, header `api-key`, max 10 per pagina, dal più recente); righe esercizio leggibili, durata e RPE medio (funzioni pure, testate in `HevyMappingTest`) |
+| `integration/MyWhoosh2Garmin.kt` | Tasto "Sincronizza su Garmin" (riquadro MyWhoosh): chiede all'app `com.mywhoosh2garmin` di sincronizzare subito con l'azione `com.mywhoosh2garmin.action.SYNC_NOW`; se manca o è vecchia porta al download. Il pacchetto è in `<queries>` del manifest |
 | `mywhoosh/MyWhooshClient.kt`, `MyWhooshParser.kt` | Login e elenco attività MyWhoosh, portati da `andreaferra/mywhoosh2garmin`; parser tollerante testato |
 | `summary/Activities.kt` | Modello unico `ActivityItem` (fonte, tipo, ora, metriche) e `mergeActivities` per unire tutte le fonti senza doppioni |
 | `summary/Load.kt` | Carico su scala unica tipo TSS: `powerLoad` (bici), `hrLoad` (hrTSS da TRIMP), `withComputedLoad`; testato in `LoadTest` |

@@ -37,17 +37,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import it.andreaferra.hybridcoach.BuildConfig
+import it.andreaferra.hybridcoach.integration.MyWhoosh2Garmin
 import it.andreaferra.hybridcoach.update.RELEASES_PAGE
 import java.time.LocalDate
 import java.util.Locale
@@ -179,6 +182,7 @@ fun SettingsScreen(vm: SettingsViewModel, exportVm: ExportViewModel) {
                 ) { Text("Accedi") }
             }
             mwStatus?.let { StatusText(it) }
+            MyWhoosh2GarminSync()
         }
 
         // ── Hevy (palestra) ──
@@ -371,5 +375,37 @@ private fun SecureNote(text: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(Icons.Outlined.Lock, contentDescription = null, tint = HcColors.Accent, modifier = Modifier.size(14.dp))
         Text("  $text", style = MaterialTheme.typography.labelMedium, color = HcColors.Muted)
+    }
+}
+
+/**
+ * Tasto che chiede all'app MyWhoosh2Garmin di caricare subito le nuove uscite MyWhoosh su Garmin Connect.
+ * Se l'app non c'è o è vecchia, il tasto porta al download (o la apre) invece di fallire.
+ */
+@Composable
+private fun MyWhoosh2GarminSync() {
+    val context = LocalContext.current
+    val confirm = rememberConfirm()
+    var outcome by remember { mutableStateOf<MyWhoosh2Garmin.Outcome?>(null) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        OutlinedButton(onClick = {
+            outcome = MyWhoosh2Garmin.requestSync(context)
+            if (outcome == MyWhoosh2Garmin.Outcome.STARTED) confirm("Sincronizzazione MyWhoosh → Garmin avviata")
+        }) { Text("Sincronizza su Garmin") }
+        InfoButton(Help.MYWHOOSH2GARMIN)
+    }
+    when (outcome) {
+        MyWhoosh2Garmin.Outcome.NOT_INSTALLED -> {
+            Text("MyWhoosh2Garmin non è installata.", style = MaterialTheme.typography.bodySmall, color = HcColors.Warning)
+            TextButton(onClick = { MyWhoosh2Garmin.openDownload(context) }) { Text("Scarica MyWhoosh2Garmin") }
+        }
+        MyWhoosh2Garmin.Outcome.OLD_VERSION -> {
+            Text("Aggiorna MyWhoosh2Garmin: questa versione non accetta richieste da altre app.", style = MaterialTheme.typography.bodySmall, color = HcColors.Warning)
+            Row {
+                TextButton(onClick = { MyWhoosh2Garmin.openDownload(context) }) { Text("Scarica") }
+                TextButton(onClick = { MyWhoosh2Garmin.openApp(context) }) { Text("Apri l'app") }
+            }
+        }
+        else -> Unit
     }
 }
