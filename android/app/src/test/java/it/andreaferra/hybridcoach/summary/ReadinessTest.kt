@@ -21,6 +21,22 @@ class ReadinessTest {
     private fun List<Double?>.withLast(n: Int, value: Double) = dropLast(n) + List(n) { value }
 
     private val hrvNormal = steady(50.0, 5.0)
+
+    /**
+     * HRV di 181 giorni che oscilla con un ciclo di 14 giorni (le medie settimanali variano, come nella realtà);
+     * gli ultimi 7 giorni valgono [last] (null = continua l'oscillazione).
+     */
+    private fun wavy(mean: Double, last: Double? = null): List<Double?> =
+        (0 until 181).map { i ->
+            if (last != null && i >= 174) last
+            // variazione nella settimana (si annulla su 7 giorni) + variazione lenta delle medie settimanali,
+            // centrata sull'ultima settimana (giorno 177) così la media degli ultimi 7 giorni resta [mean]
+            else mean + 3 * kotlin.math.sin(2 * Math.PI * i / 7) + 2 * kotlin.math.sin(2 * Math.PI * (i - 177) / 30)
+        }
+
+    /** Serie [wavy] con gli ultimi 7 giorni scelti per ottenere uno z vicino a [target]. */
+    private fun wavyWithZ(target: Double): List<Double?> =
+        generateSequence(45.0) { it - 0.1 }.take(200).map { wavy(45.0, it) }.first { (hrvStatus(it)?.z ?: 0.0) <= target }
     private val rhrNormal = steady(55.0, 1.5)
 
     // ── Baseline e z-score ──
@@ -40,7 +56,16 @@ class ReadinessTest {
         // baseline = media di ln(45) e ln(55), non ln(50)
         assertEquals((ln(45.0) + ln(55.0)) / 2, s.baseline.mean, 0.01)
         assertEquals(60, s.baseline.n)
-        assertEquals(0.0, s.z, 0.3) // oscillazione normale
+        assertEquals(0.0, hrvStatus(wavy(45.0))!!.z, 0.3) // oscillazione normale
+    }
+
+    @Test
+    fun `HRV - deviazione standard delle medie settimanali, piu stretta di quella giornaliera`() {
+        val ln = wavy(45.0).map { kotlin.math.ln(it!!) }
+        val daily = markerStatus(ln, 0.0, 180)!!
+        val weekly = markerStatus(ln, 0.0, 180, weeklySd = true)!!
+        assertTrue("giornaliera ${daily.baseline.sd}, settimanale ${weekly.baseline.sd}", weekly.baseline.sd < daily.baseline.sd * 0.6)
+        assertEquals(daily.baseline.mean, weekly.baseline.mean, 0.0)
     }
 
     @Test
@@ -49,10 +74,10 @@ class ReadinessTest {
         assertEquals(40.0, zScoreToPoints(-1.0), 0.01)
         assertEquals(10.0, zScoreToPoints(-3.0), 0.01)
         assertEquals(95.0, zScoreToPoints(1.0), 0.01)
-        // Stesso calo del 10% in ms: pesa di più per chi ha un HRV molto stabile
-        val stable = hrvStatus(steady(50.0, 1.0).withLast(7, 45.0))!!
-        val noisy = hrvStatus(steady(50.0, 8.0).withLast(7, 45.0))!!
-        assertTrue(hrvScore(stable) < hrvScore(noisy))
+        // Stesso aumento di 3 bpm: pesa di più per chi ha una FC a riposo molto stabile
+        val stable = restingHrStatus(steady(55.0, 0.5).withLast(7, 58.0))!!
+        val noisy = restingHrStatus(steady(55.0, 3.0).withLast(7, 58.0))!!
+        assertTrue(restingHrScore(stable) < restingHrScore(noisy))
     }
 
     @Test
@@ -155,23 +180,25 @@ class ReadinessTest {
 
     @Test
     fun `penalita - sonno, recupero, HRV e carico`() {
-        assertEquals(43.7, sleepPenalty(52.0), 0.01) // 1,15 × 38
-        assertEquals(0.0, sleepPenalty(92.0), 0.0)
-        assertEquals(7.0, sleep3Penalty(75.0), 0.01) // 0,7 × 10
-        assertEquals(14.0, recoveryPenalty(20.0), 0.01)
-        assertEquals(40.0, recoveryPenalty(80.0), 0.0) // massimo
+        assertEquals(24.25, sleepPenalty(57.0), 0.01) // 0,97 × 25
+        assertEquals(0.0, sleepPenalty(85.0), 0.0)
+        assertEquals(6.0, sleep3Penalty(75.0), 0.01) // 0,6 × 10
+        assertEquals(7.0, recoveryPenalty(20.0), 0.01)
+        assertEquals(40.0, recoveryPenalty(200.0), 0.0) // massimo
         assertEquals(0.0, loadPenalty(60.0, 50.0), 0.0) // 1,2: nessuna penalità
         assertEquals(10.0, loadPenalty(75.0, 50.0), 0.01) // 1,5
-        assertEquals(0.0, hrvPenalty(hrvStatus(hrvNormal)!!), 3.0)
-        assertTrue(hrvPenalty(hrvStatus(steady(45.0, 4.0).withLast(7, 39.0))!!) in 10.0..20.0) // tra −1 e −1,5 DS = "bassa"
+        assertEquals(0.0, hrvPenalty(hrvStatus(wavy(45.0))!!), 3.0)
+        val low = hrvStatus(wavyWithZ(-1.5))!!
+        assertEquals(-1.5, low.z, 0.1)
+        assertEquals(34.0, hrvPenalty(low), 2.0) // HRV "bassa" di Garmin
     }
 
     @Test
     fun `un fattore cattivo non si compensa - la media pesata lo faceva`() {
-        // Sonno 42 con tutto il resto perfetto: prima ≈ 70, ora 100 − 55 − … sotto 50
+        // Sonno 42 e HRV bassa con tutto il resto perfetto: la media pesata dava ≈ 65, Garmin 17
         val bad = SleepNightInput(5.5, deviceScore = 42.0)
-        val r = computeReadiness(ReadinessInput(sleepLastNight = bad, hrvSeries = hrvNormal, rhrSeries = rhrNormal, atl = 35.0, ctl = 50.0, recoveryHours = 0.0))!!
-        assertTrue("punteggio ${r.score}", r.score < 50)
+        val r = computeReadiness(ReadinessInput(sleepLastNight = bad, hrvSeries = wavyWithZ(-1.5), rhrSeries = rhrNormal, atl = 35.0, ctl = 50.0, recoveryHours = 0.0))!!
+        assertTrue("punteggio ${r.score}", r.score < 35)
         assertTrue(r.notes.first().startsWith("Pesa di più: sonno stanotte"))
     }
 
@@ -254,33 +281,39 @@ class ReadinessTest {
     }
 
     /**
-     * Confronto reale 12-24/12/2026: Garmin (Training Readiness, punteggio sonno, tempo di recupero), HRV "bassa"
-     * tutti i giorni. Con la media pesata l'app stava in media 22 punti sopra (fino a +45 nei giorni brutti).
+     * Confronto reale 12-24/12 (HRV "bassa" per Garmin tutti i giorni) e 27/12/2026 (HRV bilanciata):
+     * Garmin Training Readiness, punteggio del sonno, tempo di recupero. Con la media pesata l'app stava in media
+     * 22 punti sopra; con la prima taratura il 27 dava 45 invece di 61 (sonno troppo severo).
      */
     @Test
-    fun `confronto con Garmin su 13 giorni - errore medio sotto 8 e giorni brutti davvero bassi`() {
+    fun `confronto con Garmin su 14 giorni - errore medio sotto 8, giorni brutti bassi, notte storta non affossa`() {
         // giorno → (Garmin, sonno Garmin, ore di recupero Garmin)
         val g = mapOf(
             10 to Triple(30, 52, 1), 11 to Triple(17, 42, 4), 12 to Triple(1, 40, 28), 13 to Triple(35, 67, 5), 14 to Triple(49, 82, 0),
             15 to Triple(62, 73, 0), 16 to Triple(46, 76, 12), 17 to Triple(33, 63, 8), 18 to Triple(10, 48, 2), 19 to Triple(12, 63, 21),
             20 to Triple(37, 73, 0), 21 to Triple(45, 70, 0), 22 to Triple(53, 75, 0), 23 to Triple(62, 82, 0), 24 to Triple(63, 76, 6),
         )
-        val hrvLow = steady(45.0, 4.0).withLast(7, 39.0)
+        val hrvLow = wavyWithZ(-1.5)
+        fun app(sleep: Double, sleep3: List<Double>, rec: Double, hrv: List<Double?>) = computeReadiness(
+            ReadinessInput(
+                sleepLastNight = SleepNightInput(7.0, deviceScore = sleep),
+                sleepLast3 = sleep3.map { SleepNightInput(7.0, deviceScore = it) },
+                hrvSeries = hrv, rhrSeries = rhrNormal, atl = 47.0, ctl = 42.0, recoveryHours = rec,
+            )
+        )!!.score
         val errors = (12..24).map { d ->
             val (garmin, sleep, rec) = g.getValue(d)
-            val nights = (0..2).map { SleepNightInput(7.0, deviceScore = g.getValue(d - it).second.toDouble()) }
-            val r = computeReadiness(
-                ReadinessInput(
-                    sleepLastNight = nights[0], sleepLast3 = nights, hrvSeries = hrvLow, rhrSeries = rhrNormal,
-                    atl = 47.0, ctl = 42.0, recoveryHours = rec.toDouble(),
-                )
-            )!!
-            if (garmin < 20) assertTrue("giorno $d: app ${r.score}, Garmin $garmin", r.score < 25)
-            (r.score - garmin).toDouble()
-        }
+            val score = app(sleep.toDouble(), (0..2).map { g.getValue(d - it).second.toDouble() }, rec.toDouble(), hrvLow)
+            if (garmin < 20) assertTrue("giorno $d: app $score, Garmin $garmin", score < 25)
+            (score - garmin).toDouble()
+        }.toMutableList()
+        // 27/12: sonno 57 ("scarso"), 3 notti ≈ 63, recupero 5 h, HRV bilanciata → Garmin 61
+        val today = app(57.0, listOf(57.0, 66.0, 66.0), 5.0, wavy(45.0))
+        assertTrue("27/12: app $today, Garmin 61", today in 54..68)
+        errors += (today - 61).toDouble()
         val mae = errors.map { kotlin.math.abs(it) }.average()
-        assertTrue("errore medio $mae, scarti $errors", mae < 7)
-        assertTrue("non più sistematicamente sopra: media ${errors.average()}", kotlin.math.abs(errors.average()) < 5)
+        assertTrue("errore medio $mae, scarti $errors", mae < 8)
+        assertTrue("nessuno spostamento sistematico: media ${errors.average()}", kotlin.math.abs(errors.average()) < 5)
     }
 
     @Test

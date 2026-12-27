@@ -21,8 +21,9 @@ object CoachConfig {
      *   6 = VO2max stimato dalla potenza quando Garmin non lo manda
      *   7 = HRV da una sola fonte; VO2max Garmin "ultimo valore noto" e trend stimato da FC e potenza
      *   8 = prontezza "100 meno penalità" tarata su Garmin, tempo di recupero, baseline HRV di 180 giorni
+     *   9 = ritaratura con un giorno a HRV bilanciata: sonno meno severo, HRV bassa più pesante, DS settimanale
      */
-    const val FORMULA_VERSION = 8
+    const val FORMULA_VERSION = 9
 
     /** Export per AI: vedi ExportFormatter.kt. */
     object Export {
@@ -175,39 +176,44 @@ object CoachConfig {
     /** Prontezza: vedi Readiness.kt. Pesi dei componenti (si ridistribuiscono se manca un dato). */
     /**
      * Prontezza: vedi Readiness.kt. Come il Training Readiness di Garmin si parte da 100 e ogni fattore toglie punti
-     * (un fattore cattivo non si compensa con gli altri). Coefficienti tarati sul confronto con Garmin del 12-24/12/2026
-     * (13 giorni, Garmin da 1 a 63): con sonno, sonno 3 notti e tempo di recupero l'errore medio è ~5 punti.
+     * (un fattore cattivo non si compensa con gli altri). Coefficienti tarati sul confronto con Garmin del 12-24/12 e
+     * 27/12/2026 (14 giorni, Garmin da 1 a 63; il 27 con HRV bilanciata): errore medio ~6 punti. La prima taratura
+     * (solo giorni con HRV bassa) dava al sonno anche l'effetto dell'HRV ed era troppo severa dopo una notte storta.
      */
     object Readiness {
         /** Componenti minimi con dati per dare un punteggio. */
         const val MIN_COMPONENTS = 2
 
-        /** Sonno di stanotte (punteggio 0-100, Garmin o calcolato): penalità = 1,15 × (90 − punteggio), se sotto 90. */
-        const val SLEEP_REF = 90.0
-        const val SLEEP_K = 1.15
-        /** Sonno delle ultime 3 notti (media dei punteggi): penalità = 0,7 × (85 − media), se sotto 85. */
+        /** Sonno di stanotte (punteggio 0-100, Garmin o calcolato): penalità = 0,97 × (82 − punteggio), se sotto 82. */
+        const val SLEEP_REF = 82.0
+        const val SLEEP_K = 0.97
+        /** Sonno delle ultime 3 notti (media dei punteggi): penalità = 0,6 × (85 − media), se sotto 85. */
         const val SLEEP3_REF = 85.0
-        const val SLEEP3_K = 0.7
+        const val SLEEP3_K = 0.6
 
         /**
          * Tempo di recupero stimato alle 6 del mattino (come il "Tempo di recupero" di Garmin): ogni seduta impegnativa
          * aggiunge 0,45 h per punto di carico, che si smaltiscono un'ora per ora. Contano solo le sedute con FC media
          * almeno al 40% della riserva (le camminate e i pesi leggeri non lasciano debito di recupero, come in Garmin).
-         * Penalità = 0,7 × ore, al massimo 40.
+         * Penalità = 0,35 × ore, al massimo 40.
          */
         const val RECOVERY_H_PER_LOAD = 0.45
         const val RECOVERY_MIN_HRR = 0.40
         const val RECOVERY_LOOKBACK_DAYS = 4L
         const val RECOVERY_WAKE_HOUR = 6
-        const val RECOVERY_K = 0.7
+        const val RECOVERY_K = 0.35
         const val RECOVERY_MAX_PENALTY = 40.0
 
         /**
          * HRV: media 7 gg di ln(rMSSD) contro la baseline lunga (180 gg, come Garmin che non "si abitua" a un periodo
-         * basso). Penalità per deviazioni standard sotto la baseline: "Bassa" di Garmin (≈ −1,5 DS) = 18 punti.
-         * Con questi valori l'errore medio sui 13 giorni di confronto è 4 punti (prima 22).
+         * basso). La deviazione standard è quella delle medie a 7 giorni (come il "range bilanciato" di Garmin, che
+         * riguarda la media settimanale), non dei singoli giorni: molto più stretta. Penalità: HRV "Bassa" di Garmin
+         * (≈ −1,5 DS) = 34 punti, il fattore che pesa di più dopo il sonno.
          */
-        val HRV_PENALTY = listOf(-3.0 to 32.0, -2.0 to 25.0, -1.5 to 18.0, -1.0 to 12.0, -0.5 to 4.0, 0.0 to 0.0)
+        val HRV_PENALTY = listOf(-2.5 to 40.0, -1.5 to 34.0, -1.0 to 25.0, -0.5 to 10.0, 0.0 to 0.0)
+        /** Senza abbastanza medie a 7 giorni, DS delle medie ≈ DS giornaliera × questo fattore. */
+        const val WEEKLY_SD_FACTOR = 0.5
+        const val MIN_WEEKLY_MEANS = 5
         /** FC a riposo sopra la baseline (z positivo = peggio). */
         val RHR_PENALTY = listOf(0.0 to 0.0, 0.5 to 3.0, 1.0 to 8.0, 2.0 to 15.0)
         /** Trend HRV/FC (7 gg contro 28 precedenti, z negativo = peggioramento). Piccola: il calo è già nell'HRV. */

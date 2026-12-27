@@ -22,10 +22,10 @@ import kotlin.math.sqrt
  *
  *   prontezza = 100 − sonno stanotte − sonno 3 notti − tempo di recupero − HRV − FC a riposo − trend − carico − forza
  *
- *   - Sonno stanotte: 1,15 × (90 − punteggio del sonno) se sotto 90 (punteggio Garmin se c'è, altrimenti calcolato);
- *   - Sonno 3 notti: 0,7 × (85 − media dei punteggi) se sotto 85;
- *   - Tempo di recupero: 0,7 × ore stimate alle 6 del mattino (recoveryHours), al massimo 40;
- *   - HRV: dalla media 7 gg di ln(rMSSD) contro la baseline di 180 gg, in deviazioni standard (−1,5 DS = 18);
+ *   - Sonno stanotte: 0,97 × (82 − punteggio del sonno) se sotto 82 (punteggio Garmin se c'è, altrimenti calcolato);
+ *   - Sonno 3 notti: 0,6 × (85 − media dei punteggi) se sotto 85;
+ *   - Tempo di recupero: 0,35 × ore stimate alle 6 del mattino (recoveryHours), al massimo 40;
+ *   - HRV: media 7 gg di ln(rMSSD) contro la baseline di 180 gg, in DS delle medie settimanali (−1,5 DS = 34);
  *   - FC a riposo sopra la sua baseline di 60 gg, trend in calo di HRV/FC, carico acuto oltre 1,3 volte la forma,
  *     palestra nei giorni consecutivi: penalità più piccole.
  * Una nota segnala il carico basso con HRV bassa ("possibile fatica non misurata").
@@ -138,14 +138,35 @@ data class MarkerStatus(
  * Calcola [MarkerStatus] da una serie giornaliera (ultimo elemento = oggi) già trasformata.
  * Null se mancano i dati minimi per la media recente o per la baseline.
  */
-fun markerStatus(series: List<Double?>, minSd: Double, baselineDays: Int = CoachConfig.Readiness.BASELINE_DAYS): MarkerStatus? {
+/**
+ * Deviazione standard delle medie mobili a 7 giorni (finestre con almeno 3 valori) di una serie giornaliera:
+ * misura quanto varia la media settimanale, che è ciò che si confronta. Null se le medie sono troppo poche.
+ */
+fun weeklyMeanSd(values: List<Double?>): Double? {
+    val r = CoachConfig.Readiness
+    val means = values.windowed(r.RECENT_DAYS).mapNotNull { w -> w.filterNotNull().takeIf { it.size >= r.MIN_RECENT_VALUES }?.average() }
+    if (means.size < r.MIN_WEEKLY_MEANS) return null
+    val m = means.average()
+    return sqrt(means.sumOf { (it - m) * (it - m) } / (means.size - 1))
+}
+
+fun markerStatus(
+    series: List<Double?>,
+    minSd: Double,
+    baselineDays: Int = CoachConfig.Readiness.BASELINE_DAYS,
+    /** true = DS delle medie a 7 giorni invece che dei singoli giorni (HRV, come il range bilanciato di Garmin). */
+    weeklySd: Boolean = false,
+): MarkerStatus? {
     val c = CoachConfig.Readiness
     if (series.isEmpty()) return null
     val today = series.last()
     val recentVals = series.takeLast(c.RECENT_DAYS).filterNotNull()
     if (recentVals.size < c.MIN_RECENT_VALUES) return null
-    val baseVals = series.dropLast(1).takeLast(baselineDays).filterNotNull()
-    val base = baselineOf(baseVals, c.MIN_BASELINE_VALUES, minSd) ?: return null
+    val baseWindow = series.dropLast(1).takeLast(baselineDays)
+    val baseVals = baseWindow.filterNotNull()
+    val daily = baselineOf(baseVals, c.MIN_BASELINE_VALUES, minSd) ?: return null
+    val base = if (!weeklySd) daily else
+        daily.copy(sd = (weeklyMeanSd(baseWindow) ?: daily.sd * c.WEEKLY_SD_FACTOR).coerceAtLeast(minSd))
     val recent = recentVals.average()
     val prevVals = series.dropLast(c.RECENT_DAYS).takeLast(c.TREND_PREVIOUS_DAYS).filterNotNull()
     val previous = prevVals.takeIf { it.size >= c.MIN_TREND_PREVIOUS_VALUES }?.average()
@@ -169,7 +190,7 @@ fun singleSourceHrv(intervals: Map<java.time.LocalDate, Double>, healthConnect: 
 
 /** HRV su scala logaritmica: ln(rMSSD) rende la distribuzione simmetrica (cali e aumenti pesano uguale). */
 fun hrvStatus(hrvMs: List<Double?>): MarkerStatus? =
-    markerStatus(hrvMs.map { v -> v?.takeIf { it > 0 }?.let { ln(it) } }, CoachConfig.Readiness.MIN_SD_LN_HRV, CoachConfig.Readiness.HRV_BASELINE_DAYS)
+    markerStatus(hrvMs.map { v -> v?.takeIf { it > 0 }?.let { ln(it) } }, CoachConfig.Readiness.MIN_SD_LN_HRV, CoachConfig.Readiness.HRV_BASELINE_DAYS, weeklySd = true)
 
 fun restingHrStatus(rhr: List<Double?>): MarkerStatus? =
     markerStatus(rhr.map { v -> v?.takeIf { it > 0 } }, CoachConfig.Readiness.MIN_SD_RHR)
@@ -329,10 +350,10 @@ fun recoveryHours(activities: List<ActivityItem>, at: java.time.LocalDateTime, m
 
 // ── Punteggio ─────────────────────────────────────────────────────────────
 
-/** Penalità del sonno di stanotte: 1,15 × (90 − punteggio), se sotto 90. */
+/** Penalità del sonno di stanotte: 0,97 × (82 − punteggio), se sotto 82. */
 fun sleepPenalty(score: Double): Double = CoachConfig.Readiness.SLEEP_K * maxOf(0.0, CoachConfig.Readiness.SLEEP_REF - score)
 
-/** Penalità del sonno delle ultime notti: 0,7 × (85 − media), se sotto 85. */
+/** Penalità del sonno delle ultime notti: 0,6 × (85 − media), se sotto 85. */
 fun sleep3Penalty(avg: Double): Double = CoachConfig.Readiness.SLEEP3_K * maxOf(0.0, CoachConfig.Readiness.SLEEP3_REF - avg)
 
 fun recoveryPenalty(hours: Double): Double = minOf(CoachConfig.Readiness.RECOVERY_K * hours, CoachConfig.Readiness.RECOVERY_MAX_PENALTY)

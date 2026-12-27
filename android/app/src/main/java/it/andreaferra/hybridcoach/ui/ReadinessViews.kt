@@ -161,13 +161,14 @@ private fun ReadinessInfoDialog(r: Readiness, onDismiss: () -> Unit) {
                 )
                 listOf(
                     "Sonno stanotte" to "Punteggio del sonno di Garmin (se Intervals lo riceve) o calcolato da durata rispetto al tuo bisogno, " +
-                        "profondo, REM ed efficienza. Toglie 1,15 punti per ogni punto sotto 90 (sonno 52 → −44).",
-                    "Sonno 3 notti" to "Media dei punteggi delle ultime 3 notti: toglie 0,7 per ogni punto sotto 85.",
+                        "profondo, REM ed efficienza. Toglie 0,97 punti per ogni punto sotto 82 (sonno 57 → −24).",
+                    "Sonno 3 notti" to "Media dei punteggi delle ultime 3 notti: toglie 0,6 per ogni punto sotto 85.",
                     "Tempo di recupero" to "Ore di recupero ancora da smaltire alle 6 del mattino, come quelle di Garmin: ogni seduta impegnativa " +
                         "(FC media almeno al 40% della riserva) ne aggiunge 0,45 per punto di carico e si smaltiscono un'ora per ora. " +
-                        "Toglie 0,7 punti per ora (al massimo 40). Le camminate non contano.",
-                    "HRV" to "Media degli ultimi 7 giorni di ln(rMSSD) contro la tua baseline di 180 giorni, in deviazioni standard (DS): " +
-                        "−0,5 DS = −4, −1 DS = −12, −1,5 DS (HRV \"bassa\" per Garmin) = −18, −2 DS = −25.",
+                        "Toglie 0,35 punti per ora (al massimo 40). Le camminate non contano.",
+                    "HRV" to "Media degli ultimi 7 giorni di ln(rMSSD) contro la tua baseline di 180 giorni. La DS è quella delle medie " +
+                        "settimanali, come il range \"bilanciato\" di Garmin: −0,5 DS = −10, −1 DS = −25, −1,5 DS (HRV \"bassa\") = −34. " +
+                        "Finché Intervals ha pochi mesi di HRV, la baseline può non coincidere con quella di Garmin.",
                     "FC a riposo" to "Media dei 7 giorni sopra la baseline di 60 giorni: +1 DS = −8, +2 DS = −15.",
                     "Trend" to "HRV e FC degli ultimi 7 giorni contro i 28 precedenti: un calo progressivo toglie fino a 5 punti.",
                     "Carico" to "Fatica (~7 giorni) divisa per forma (~42): toglie punti solo se supera 1,3 (1,5 = −10, 2 = −25). " +
