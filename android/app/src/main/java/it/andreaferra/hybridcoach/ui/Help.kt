@@ -81,6 +81,14 @@ object Help {
             "Se la stessa uscita arriva anche da un'altra fonte, l'app ne tiene una sola.\n\n" +
             "Usa API non ufficiali: MyWhoosh può cambiarle e il collegamento può smettere di funzionare.",
     )
+    val MYWHOOSH2GARMIN = HelpText(
+        "Sincronizza su Garmin",
+        "Chiede all'app MyWhoosh2Garmin di caricare subito su Garmin Connect le nuove uscite MyWhoosh (come il suo controllo " +
+            "automatico, ma adesso). L'esito arriva con una notifica di MyWhoosh2Garmin. Dopo qualche minuto Garmin le passa " +
+            "a Intervals: aggiorna il riepilogo per vederle con potenza e carico.\n\n" +
+            "Serve MyWhoosh2Garmin installata, aggiornata e con l'accesso a MyWhoosh e Garmin fatto. Il login a MyWhoosh di " +
+            "questa schermata è separato: serve solo a Hybrid Coach per leggere le uscite."
+    )
     val MYWHOOSH_EMAIL = HelpText("Email MyWhoosh", "L'email con cui accedi all'app MyWhoosh.")
     val MYWHOOSH_PASSWORD = HelpText(
         "Password MyWhoosh",
@@ -125,6 +133,18 @@ object Help {
             "e moltiplica la potenza media per 0,95.\n\n" +
             "Valori accettati: 50-600 W. Aggiornala dopo ogni test: con una FTP troppo bassa il carico risulta gonfiato.",
     )
+    val SLEEP_NEED = HelpText(
+        "Bisogno di sonno",
+        "Quante ore di sonno effettivo ti servono per sentirti riposato (di solito 7-9). La prontezza confronta il " +
+            "sonno di ogni notte con questo valore: al bisogno o oltre il punteggio della durata è pieno, all'80% vale metà.\n\n" +
+            "Vuoto = 7,5 ore. Valori accettati: 5-11 ore, con la virgola (es. 7,5).",
+    )
+    val EXPORT_GOAL = HelpText(
+        "Obiettivo",
+        "Senza obiettivo l'AI può solo commentare i numeri. Scrivi cosa vuoi ottenere e per quando " +
+            "(es. \"granfondo di 120 km a maggio\", \"perdere 3 kg mantenendo la forza\"). " +
+            "Si salva nelle impostazioni (riquadro Obiettivo) e si usa per tutti gli export.",
+    )
     val MAX_HR = HelpText(
         "FC massima (bpm)",
         "La frequenza cardiaca più alta che hai registrato in uno sforzo massimale (es. fine di una salita a tutta, " +
@@ -143,6 +163,9 @@ object Help {
             "blocco di allenamento meglio 28.\n" +
             "• Condividi: apre il menù di Android per inviarlo a un'app.\n" +
             "• Copia: lo mette negli appunti da incollare.\n\n" +
+            "Include anche FTP e FC di soglia usate, IF di ogni uscita in bici, RPE, serie e volume della palestra, " +
+            "baseline di HRV e FC a riposo con il trend, e un avviso se il peso è vecchio. I dati mancanti sono scritti " +
+            "\"n.d.\", diversi dallo zero. Se l'obiettivo non è impostato, te lo chiede prima.\n\n" +
             "API key, token e password non sono mai inclusi.",
     )
     val EXPORT_QUESTION = HelpText(
@@ -208,12 +231,18 @@ object Help {
     val ACTIVITY_LEGEND = HelpText(
         "Come leggere le attività",
         "Ogni giorno mostra le attività da tutte le fonti, senza doppioni, la palestra e il recupero.\n\n" +
+            "Doppioni: due attività dello stesso tipo che si sovrappongono per più di 5 minuti sono la stessa seduta; " +
+            "si tiene quella con più dati (potenza, poi FC) completata con i dati dell'altra. Le attività con durata 0 " +
+            "o senza FC, potenza e distanza si scartano (lo dice un avviso). Se un'attività finisce a meno di 10 minuti " +
+            "dall'inizio di un'altra dello stesso tipo, è segnata \"(riscaldamento?)\".\n\n" +
             "• min, km: durata in movimento e distanza.\n" +
             "• carico N: impegno della seduta (1 h alla soglia ≈ 100). Tra parentesi come è calcolato:\n" +
             "   – potenza: dalla potenza rispetto alla FTP (solo bici);\n" +
             "   – cardio: dalla FC media rispetto a FC max e a riposo;\n" +
             "   – RPE: stima dalla fatica percepita (il segno ≈ indica una stima);\n" +
-            "   – fonte: valore calcolato da Intervals.icu.\n" +
+            "   – fonte: valore calcolato da Intervals.icu;\n" +
+            "   – RPE seduta (forza): minuti × fatica percepita della seduta. Se non hai segnato l'RPE (in Hevy, " +
+            "Intervals o nella palestra dell'app) è stimato da FC media e numero di serie (RPE ≈).\n" +
             "• NP: potenza normalizzata, la potenza \"equivalente\" che tiene conto dei cambi di ritmo.\n" +
             "• W medi: potenza media, se manca la NP.\n" +
             "• FC: frequenza cardiaca media della seduta.\n" +
@@ -235,7 +264,7 @@ object Help {
     val MANUAL_TIME = HelpText(
         "Ora di inizio",
         "Facoltativa, nel formato 18:30. Serve a riconoscere un doppione se la stessa attività arriva anche " +
-            "da Intervals, MyWhoosh o Garmin: in quel caso si tiene quella con più dati. " +
+            "da Intervals, MyWhoosh o Garmin (si sovrappongono nel tempo): in quel caso si tiene quella con più dati. " +
             "Senza ora l'attività inserita a mano non viene mai scartata.",
     )
     val MANUAL_DURATION = HelpText("Durata (min)", "Minuti di attività effettiva, senza le pause lunghe. Obbligatoria.")
@@ -265,7 +294,8 @@ object Help {
     val LOAD_CARD = HelpText(
         "Carico totale",
         "Somma il carico di tutti gli sport aerobici (bici da potenza, gli altri da cardio) e della palestra " +
-            "(stimata da serie e fatica percepita, RPE), giorno per giorno, sulle ultime 8 settimane.\n\n" +
+            "(minuti × RPE della seduta: un'ora a RPE 7 ≈ 47, come un'ora tranquilla in bici), giorno per giorno, " +
+            "sulle ultime 8 settimane.\n\n" +
             "Da qui si calcolano fatica e forma con lo stesso modello di Intervals e TrainingPeaks, ma includendo la palestra, " +
             "che Intervals non conta. La prontezza usa questi valori."
     )
@@ -273,6 +303,42 @@ object Help {
         "Fatica (ATL)",
         "Media del carico degli ultimi ~7 giorni, pesata verso i giorni più recenti. Sale in fretta dopo sedute dure " +
             "e scende in fretta con il riposo."
+    )
+    val FITNESS_CARD = HelpText(
+        "Stato di forma",
+        "Quanto ti stai allenando bene, nell'arco di settimane. È diverso dalla prontezza, che dice se oggi sei riposato.\n\n" +
+            "Sport aerobici: lo stato dell'allenamento, con la stessa logica del Training Status di Garmin (tocca ⓘ accanto all'etichetta).\n" +
+            "Palestra: un livello 0-100 da costanza e progressi, con l'andamento a 4 settimane."
+    )
+    val TRAINING_STATUS = HelpText(
+        "Stato dell'allenamento",
+        "Riproduce la logica del Training Status di Garmin con i dati dell'app (il valore di Garmin non si può leggere).\n\n" +
+            "Fattori: VO2max di Garmin (via Intervals; vale l'ultimo valore ricevuto, Garmin lo manda solo quando cambia). " +
+            "Il trend su 4 settimane viene da due letture Garmin diverse; se non ci sono, è stimato dalle tue uscite in bici " +
+            "regolari con potenza e FC (a parità di watt, FC più bassa = VO2max più alto), mediana delle ultime 4 settimane " +
+            "contro le 4 prima. Poi stato HRV (media 7 giorni contro la tua " +
+            "norma di 60 giorni), carico acuto (somma 7 giorni; fatica/forma sotto 0,8 basso, fino a 1,3 ottimale, oltre 1,5 " +
+            "molto alto) e Load Focus (come si divide il carico aerobico delle ultime 4 settimane: range ottimali aerobico basso " +
+            "55-75%, alto 20-35%, anaerobico 5-15%).\n\n" +
+            "Stato, nell'ordine: HRV bassa o sbilanciata → Sbilanciato; carico molto alto → Overreaching; forma calata di un quarto " +
+            "con carico basso → Detraining; carico basso → Recupero; carico in calo dopo aver costruito la forma → Picco; " +
+            "poi dal VO2max: in aumento → Produttivo, in calo → Improduttivo, stabile → Mantenimento. " +
+            "Senza VO2max lo stato è al massimo Mantenimento."
+    )
+    val FITNESS_STRENGTH = HelpText(
+        "Livello palestra",
+        "• Costanza (60%): la forma (CTL su 42 giorni) del solo carico di palestra. Una seduta da un'ora a RPE 7 a settimana " +
+            "≈ 7 (40 punti), due ≈ 14 (65), tre ≈ 20 (80).\n" +
+            "• Progressi (40%): come è cambiato il massimale stimato (1RM, formula di Epley) di ogni esercizio: miglior valore " +
+            "delle ultime 4 settimane contro le 4 prima, in media. Contano le serie con peso e al massimo 12 ripetizioni, " +
+            "dalla palestra dell'app e da Hevy. Stabile = 60, +5% = 80, −5% = 40. " +
+            "Se nessun esercizio è stato fatto in entrambi i periodi, conta solo la costanza."
+    )
+    val MUSCLE_ATL = HelpText(
+        "Fatica muscolare",
+        "Come la fatica, ma solo con il carico della palestra e su ~3-4 giorni invece di 7: la fatica dei muscoli " +
+            "dopo i pesi si smaltisce più in fretta di quella aerobica, ma non dipende da quanto pedali. " +
+            "Una seduta da un'ora a RPE 7 la porta a circa 12; tre giorni di fila verso 27."
     )
     val CTL = HelpText(
         "Forma (CTL)",
@@ -324,7 +390,7 @@ object Help {
         "Aggiornamenti",
         "Ogni modifica pubblicata crea una nuova build sulla pagina Releases di GitHub. Le build dalla 15 in poi " +
             "si installano sopra la precedente senza perdere i dati.\n\n" +
-            "Il repo è privato: per il controllo automatico serve un token GitHub di sola lettura, salvato cifrato. " +
+            "Il repo è pubblico: il controllo funziona senza token (un token salvato si usa solo se ancora valido). " +
             "Senza token puoi sempre aprire la pagina download."
     )
 

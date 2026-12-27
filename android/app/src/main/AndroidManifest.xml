@@ -18,6 +18,8 @@
 
     <queries>
         <package android:name="com.google.android.apps.healthdata" />
+        <!-- MyWhoosh2Garmin: per sapere se è installata (tasto "Sincronizza su Garmin") -->
+        <package android:name="com.mywhoosh2garmin" />
     </queries>
 
     <application

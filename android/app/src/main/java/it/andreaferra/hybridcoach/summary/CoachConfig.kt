@@ -1,0 +1,284 @@
+package it.andreaferra.hybridcoach.summary
+
+/*
+ * Tutte le costanti delle formule di carico, doppioni e prontezza in un solo posto.
+ * Le formule che le usano sono documentate nei rispettivi file (Load.kt, Dedup.kt, Readiness.kt);
+ * qui c'è il "perché" di ogni numero. Cambiare un valore cambia i calcoli di tutto lo storico
+ * (i carichi si ricalcolano sempre dai dati grezzi): ricordati di aggiornare anche i testi in Help.
+ */
+object CoachConfig {
+
+    /**
+     * Versione delle formule. I carichi non sono salvati nel DB (si ricalcolano sempre da 8 settimane di dati
+     * grezzi e da 74 giorni di recupero), ma il riepilogo in cache e il widget contengono valori già calcolati:
+     * quando cambia una formula si incrementa questo numero e la cache con una versione diversa si scarta
+     * (migrazione di SummaryCache), così tutto lo storico mostrato viene ricalcolato con le regole nuove.
+     *   1 = formule fino a dicembre 2026 (nessuna versione salvata = 0/1)
+     *   2 = doppioni per sovrapposizione, session-RPE, prontezza su baseline 60 gg, export esteso
+     *   3 = livello di forma aerobico e palestra (CTL separati per disciplina)
+     *   4 = prontezza con fattori limitanti e punteggio del sonno dell'orologio
+     *   5 = stato dell'allenamento aerobico come Garmin (al posto del punteggio aerobico)
+     *   6 = VO2max stimato dalla potenza quando Garmin non lo manda
+     *   7 = HRV da una sola fonte; VO2max Garmin "ultimo valore noto" e trend stimato da FC e potenza
+     *   8 = prontezza "100 meno penalità" tarata su Garmin, tempo di recupero, baseline HRV di 180 giorni
+     *   9 = ritaratura con un giorno a HRV bilanciata: sonno meno severo, HRV bassa più pesante, DS settimanale
+     */
+    const val FORMULA_VERSION = 9
+
+    /** Export per AI: vedi ExportFormatter.kt. */
+    object Export {
+        /** Dopo quanti giorni l'ultimo peso è considerato vecchio (avviso nell'export). */
+        const val WEIGHT_STALE_DAYS = 14
+    }
+
+    /** Doppioni: vedi Dedup.kt. */
+    object Dedup {
+        /** Due sedute senza durata nota sono la stessa se iniziano entro questo intervallo (minuti). */
+        const val START_TOLERANCE_MIN = 10L
+        /** Durate "quasi uguali": differenza entro questi secondi... */
+        const val DURATION_TOLERANCE_SEC = 180
+        /** ...oppure entro questa frazione della più lunga. */
+        const val DURATION_TOLERANCE_FRACTION = 0.15
+        /**
+         * Sovrapposizione: due sedute dello stesso tipo con durata nota sono la stessa se si sovrappongono
+         * per più di questi minuti (tolleranza per orologi non allineati e per il riscaldamento che
+         * "sconfina" di qualche minuto nella seduta successiva)...
+         */
+        const val OVERLAP_TOLERANCE_MIN = 5L
+        /** ...oppure per almeno questa frazione della più corta (serve per sedute più brevi della tolleranza). */
+        const val OVERLAP_MIN_FRACTION = 0.5
+        /** Sedute dello stesso tipo separate da al massimo questi minuti: possibile riscaldamento + seduta. */
+        const val CONSECUTIVE_GAP_MIN = 10L
+    }
+
+    /** Carico per attività (scala tipo TSS, 1 h alla soglia ≈ 100): vedi Load.kt, prima parte. */
+    object Load {
+        /** Frazione della riserva cardiaca considerata soglia (≈ FC di soglia lattato di un amatore). */
+        const val THRESHOLD_HRR = 0.85
+        /** Coefficienti del TRIMP di Banister (valori per uomo). */
+        const val TRIMP_A = 0.64
+        const val TRIMP_B = 1.92
+        /** Un'ora di bici senza alcun dato: un'uscita moderata (IF ~0,75). */
+        const val RIDE_LOAD_PER_HOUR = 55.0
+        /** RPE di riserva per gli sport aerobici senza alcun dato (la forza usa Gym.FALLBACK_RPE). */
+        const val FALLBACK_RPE_OTHER = 5
+    }
+
+    /** Palestra / forza: carico da session-RPE, vedi Load.kt. */
+    object Gym {
+        /**
+         * Session-RPE (Foster): carico = minuti × RPE(1-10) × k.
+         * k = 47,5 / (60 × 7) ≈ 0,113: un'ora a RPE 7 ≈ 47 punti, come un'ora in Z2 in bici
+         * (IF ~0,7 → 49 TSS). Lineare nell'RPE (non al quadrato come gli sport aerobici):
+         * in palestra la fatica cresce con la durata delle serie, non con la "velocità".
+         */
+        const val SRPE_K = 0.113
+        /** Minuti stimati per una serie, recupero compreso (la palestra dell'app non ha una durata). */
+        const val MINUTES_PER_SET = 3
+        /** RPE quando non c'è né l'RPE né nulla per stimarlo (né FC né serie). */
+        const val FALLBACK_RPE = 6.0
+        /**
+         * Stima dell'RPE dalla FC media in % della riserva cardiaca (HRR). In palestra la FC media resta
+         * bassa anche quando la seduta è dura (pause tra le serie): una media al 55% della riserva è già
+         * una seduta pesante. Punti (HRR, RPE) interpolati linearmente.
+         */
+        val RPE_FROM_HRR = listOf(0.25 to 4.0, 0.40 to 6.0, 0.55 to 8.0, 0.70 to 9.5)
+        /** Stima dell'RPE dal numero di serie allenanti della seduta: punti (serie, RPE). */
+        val RPE_FROM_SETS = listOf(6.0 to 5.0, 15.0 to 6.5, 25.0 to 8.0)
+        /** Peso della stima da FC rispetto a quella dalle serie quando ci sono entrambe. */
+        const val HR_ESTIMATE_WEIGHT = 0.6
+    }
+
+    /** Fatica e forma (modello di Banister / PMC): vedi Load.kt, seconda parte. */
+    object Pmc {
+        /** Costante di tempo della fatica (ATL), giorni. */
+        const val ATL_DAYS = 7.0
+        /** Costante di tempo della forma (CTL), giorni. */
+        const val CTL_DAYS = 42.0
+        /**
+         * Costante di tempo della fatica muscolare (solo forza), giorni. La fatica neuromuscolare
+         * (DOMS, recupero delle fibre) si smaltisce in 2-4 giorni, diversamente da quella aerobica.
+         */
+        const val MUSCLE_ATL_DAYS = 3.5
+    }
+
+    /**
+     * Livello di forma per disciplina (quanto sei allenato, non quanto sei riposato): vedi Fitness.kt.
+     * Punteggi 0-100 con punti (x, punteggio) interpolati linearmente.
+     */
+    object Fitness {
+        /**
+         * Palestra, costanza: CTL del solo carico di forza (session-RPE). Una seduta da 60' a RPE 7 a settimana
+         * ≈ 7, due ≈ 14, tre ≈ 20.
+         */
+        val STRENGTH_CTL_POINTS = listOf(0.0 to 0.0, 4.0 to 25.0, 8.0 to 45.0, 14.0 to 65.0, 20.0 to 80.0, 28.0 to 95.0, 35.0 to 100.0)
+        /** Palestra, progressi: variazione media del 1RM stimato (ultime 4 settimane contro le 4 prima). */
+        val PROGRESS_POINTS = listOf(-0.10 to 20.0, -0.05 to 40.0, 0.0 to 60.0, 0.05 to 80.0, 0.10 to 100.0)
+        const val W_STRENGTH_CTL = 0.6
+        const val W_PROGRESS = 0.4
+        /** Finestra dei progressi (giorni): si confronta il miglior 1RM di questa finestra con quello della precedente. */
+        const val PROGRESS_WINDOW_DAYS = 28L
+        /** Oltre queste ripetizioni la formula di Epley sovrastima: le serie più lunghe non contano per il 1RM. */
+        const val MAX_REPS_FOR_1RM = 12
+        /** Andamento: confronto con il livello di questi giorni fa. */
+        const val TREND_DAYS = 28L
+    }
+
+    /**
+     * Stato dell'allenamento aerobico, sulla logica del Training Status di Garmin: vedi TrainingStatus.kt.
+     */
+    object TrainingStatus {
+        /** Carico acuto (ATL) / forma (CTL): sotto 0,8 basso, fino a 1,3 ottimale, fino a 1,5 alto, oltre molto alto. */
+        const val RATIO_LOW = 0.8
+        const val RATIO_HIGH = 1.3
+        const val RATIO_VERY_HIGH = 1.5
+        /** Picco: carico in calo (rapporto tra 0,8 e 0,95) dopo aver costruito la forma. */
+        const val RATIO_PEAK_MAX = 0.95
+        /** Detraining: forma scesa sotto il 75% di quella di 4 settimane fa, con carico basso. */
+        const val DETRAINING_CTL_FRACTION = 0.75
+        /** HRV: sotto la baseline di oltre 1 DS = "Bassa" (Garmin: stato HRV basso); tra 0,5 e 1 DS o sopra +1 = "Sbilanciata". */
+        const val HRV_LOW_Z = -1.0
+        const val HRV_UNBALANCED_Z = 0.5
+        /** VO2max: variazione (media ultimi 7 gg contro media di 4-5 settimane fa) che conta come aumento/calo. */
+        const val VO2_CHANGE = 1.0
+        const val VO2_TREND_DAYS = 28L
+        /**
+         * Garmin manda il VO2max solo quando lo aggiorna: vale l'ultimo valore noto, se non più vecchio di questi giorni.
+         */
+        const val VO2_MAX_AGE_DAYS = 90L
+        /**
+         * Senza due valori Garmin da confrontare, il trend si stima da ogni uscita in bici con potenza e FC (metodo
+         * della relazione FC-potenza, come Firstbeat/Garmin):
+         *   VO2 all'uscita = 10,8 × W medi / kg + 7 (ACSM, cicloergometro)
+         *   %HRR = (FC media − FC riposo) / (FC max − FC riposo) ≈ %VO2 di riserva (Swain)
+         *   VO2max ≈ 3,5 + (VO2 − 3,5) / %HRR
+         * Si usano solo uscite regolari e submassimali, dove la relazione è affidabile.
+         */
+        const val VO2_FROM_POWER_SLOPE = 10.8
+        const val VO2_FROM_POWER_INTERCEPT = 7.0
+        const val VO2_REST = 3.5
+        const val VO2_EST_MIN_DURATION_SEC = 20 * 60
+        val VO2_EST_HRR_RANGE = 0.40..0.90
+        /** Uscite troppo irregolari (NP / potenza media oltre questo) falsano la FC media. */
+        const val VO2_EST_MAX_VARIABILITY = 1.15
+        val VO2_EST_PLAUSIBLE = 20.0..85.0
+        /** Uscite minime per finestra (4 settimane) per fidarsi della mediana. */
+        const val VO2_EST_MIN_RIDES = 2
+        /** La stima è più rumorosa del valore Garmin: serve una variazione maggiore per dire aumento/calo. */
+        const val VO2_EST_CHANGE = 1.5
+        /** Load Focus: ultime 4 settimane; quota del carico aerobico per fascia, range ottimali. */
+        const val FOCUS_DAYS = 28L
+        val FOCUS_LOW_RANGE = 0.55..0.75
+        val FOCUS_HIGH_RANGE = 0.20..0.35
+        val FOCUS_ANAEROBIC_RANGE = 0.05..0.15
+    }
+
+    /** Prontezza: vedi Readiness.kt. Pesi dei componenti (si ridistribuiscono se manca un dato). */
+    /**
+     * Prontezza: vedi Readiness.kt. Come il Training Readiness di Garmin si parte da 100 e ogni fattore toglie punti
+     * (un fattore cattivo non si compensa con gli altri). Coefficienti tarati sul confronto con Garmin del 12-24/12 e
+     * 27/12/2026 (14 giorni, Garmin da 1 a 63; il 27 con HRV bilanciata): errore medio ~6 punti. La prima taratura
+     * (solo giorni con HRV bassa) dava al sonno anche l'effetto dell'HRV ed era troppo severa dopo una notte storta.
+     */
+    object Readiness {
+        /** Componenti minimi con dati per dare un punteggio. */
+        const val MIN_COMPONENTS = 2
+
+        /** Sonno di stanotte (punteggio 0-100, Garmin o calcolato): penalità = 0,97 × (82 − punteggio), se sotto 82. */
+        const val SLEEP_REF = 82.0
+        const val SLEEP_K = 0.97
+        /** Sonno delle ultime 3 notti (media dei punteggi): penalità = 0,6 × (85 − media), se sotto 85. */
+        const val SLEEP3_REF = 85.0
+        const val SLEEP3_K = 0.6
+
+        /**
+         * Tempo di recupero stimato alle 6 del mattino (come il "Tempo di recupero" di Garmin): ogni seduta impegnativa
+         * aggiunge 0,45 h per punto di carico, che si smaltiscono un'ora per ora. Contano solo le sedute con FC media
+         * almeno al 40% della riserva (le camminate e i pesi leggeri non lasciano debito di recupero, come in Garmin).
+         * Penalità = 0,35 × ore, al massimo 40.
+         */
+        const val RECOVERY_H_PER_LOAD = 0.45
+        const val RECOVERY_MIN_HRR = 0.40
+        const val RECOVERY_LOOKBACK_DAYS = 4L
+        const val RECOVERY_WAKE_HOUR = 6
+        const val RECOVERY_K = 0.35
+        const val RECOVERY_MAX_PENALTY = 40.0
+
+        /**
+         * HRV: media 7 gg di ln(rMSSD) contro la baseline lunga (180 gg, come Garmin che non "si abitua" a un periodo
+         * basso). La deviazione standard è quella delle medie a 7 giorni (come il "range bilanciato" di Garmin, che
+         * riguarda la media settimanale), non dei singoli giorni: molto più stretta. Penalità: HRV "Bassa" di Garmin
+         * (≈ −1,5 DS) = 34 punti, il fattore che pesa di più dopo il sonno.
+         */
+        val HRV_PENALTY = listOf(-2.5 to 40.0, -1.5 to 34.0, -1.0 to 25.0, -0.5 to 10.0, 0.0 to 0.0)
+        /** Senza abbastanza medie a 7 giorni, DS delle medie ≈ DS giornaliera × questo fattore. */
+        const val WEEKLY_SD_FACTOR = 0.5
+        const val MIN_WEEKLY_MEANS = 5
+        /** FC a riposo sopra la baseline (z positivo = peggio). */
+        val RHR_PENALTY = listOf(0.0 to 0.0, 0.5 to 3.0, 1.0 to 8.0, 2.0 to 15.0)
+        /** Trend HRV/FC (7 gg contro 28 precedenti, z negativo = peggioramento). Piccola: il calo è già nell'HRV. */
+        val TREND_PENALTY = listOf(-1.5 to 5.0, -1.0 to 3.0, -0.5 to 1.0, 0.0 to 0.0)
+        /** Carico acuto: ATL/CTL oltre 1,3 = carico più alto del solito. */
+        val LOAD_PENALTY = listOf(1.3 to 0.0, 1.5 to 10.0, 2.0 to 25.0)
+        /** Forza: penalità = 0,15 × (100 − punteggio forza), fino a 15 (tre giorni di fila di pesi). */
+        const val STRENGTH_K = 0.15
+
+        /** Baseline HRV lunga (giorni prima di oggi) e baseline della FC a riposo. */
+        const val HRV_BASELINE_DAYS = 180
+        const val BASELINE_DAYS = 60
+        /** Valori minimi nella baseline per fidarsi di media e deviazione standard. */
+        const val MIN_BASELINE_VALUES = 14
+        /** Finestra "recente" (giorni, oggi compreso) e valori minimi richiesti. */
+        const val RECENT_DAYS = 7
+        const val MIN_RECENT_VALUES = 3
+        /** Trend: la finestra recente si confronta con questi giorni subito prima. */
+        const val TREND_PREVIOUS_DAYS = 28
+        const val MIN_TREND_PREVIOUS_VALUES = 10
+        /** Deviazione standard minima (evita punteggi estremi con dati molto regolari): ln(rMSSD) e bpm. */
+        const val MIN_SD_LN_HRV = 0.03
+        const val MIN_SD_RHR = 1.0
+        /** Punteggi mostrati per HRV e FC (solo lettura, non entrano nel calcolo): alla baseline 75, −1 DS = 40. */
+        val Z_SCORE_POINTS = listOf(-2.0 to 10.0, -1.0 to 40.0, -0.5 to 60.0, 0.0 to 75.0, 0.5 to 85.0, 1.0 to 95.0, 2.0 to 100.0)
+        val TREND_POINTS = listOf(-1.5 to 10.0, -1.0 to 30.0, -0.5 to 55.0, 0.0 to 80.0, 0.5 to 95.0, 1.0 to 100.0)
+        /** Rapporto fatica/forma mostrato come punteggio (solo lettura). */
+        val LOAD_RATIO_POINTS = listOf(0.8 to 100.0, 1.0 to 80.0, 1.3 to 40.0, 1.5 to 10.0)
+        /** Forma minima (CTL) perché il rapporto ATL/CTL abbia senso. */
+        const val MIN_CTL = 5.0
+        /** Nota "carico basso ma recupero incompleto": rapporto sotto 0,8 e penalità HRV almeno 15. */
+        const val LOAD_FRESH_RATIO = 0.8
+        const val PHYSIO_POOR_PENALTY = 15.0
+
+        /** Forza: penalità per giorni consecutivi di palestra fino a ieri (0, 1, 2, 3+ giorni). */
+        val STRENGTH_STREAK_PENALTY = listOf(0.0 to 0.0, 1.0 to 15.0, 2.0 to 30.0, 3.0 to 50.0)
+        /**
+         * Forza: penalità per il carico recente = 30 × (carico di ieri + ½ dell'altro ieri) / seduta di riferimento
+         * (60' a RPE 7), al massimo 40. Una seduta standard ieri: 15 + 30 → componente 55.
+         */
+        const val STRENGTH_LOAD_PENALTY = 30.0
+        const val STRENGTH_LOAD_PENALTY_MAX = 40.0
+        const val STRENGTH_DAY_BEFORE_FACTOR = 0.5
+        val STRENGTH_REFERENCE_LOAD get() = 60 * 7 * Gym.SRPE_K
+    }
+
+    /** Sonno: componente composito, vedi Readiness.kt. */
+    object Sleep {
+        /** Bisogno di sonno di default (ore), modificabile nel Profilo atleta. */
+        const val DEFAULT_NEED_H = 7.5
+        /** Pesi dei sotto-punteggi (si ridistribuiscono se le fasi mancano). */
+        const val W_DURATION = 0.50
+        const val W_DEEP = 0.20
+        const val W_REM = 0.15
+        const val W_EFFICIENCY = 0.15
+        /** Durata rispetto al bisogno (ore dormite / bisogno) → punteggio. */
+        val DURATION_POINTS = listOf(0.6 to 0.0, 0.8 to 50.0, 0.9 to 75.0, 1.0 to 100.0)
+        /** Minuti di sonno profondo → punteggio: penalità forte sotto i 40'. */
+        val DEEP_POINTS = listOf(0.0 to 0.0, 20.0 to 15.0, 30.0 to 35.0, 40.0 to 70.0, 60.0 to 90.0, 80.0 to 100.0)
+        /** Sotto [DEEP_CAP_BELOW_MIN] minuti di profondo il punteggio del sonno non supera [DEEP_CAP_SCORE]. */
+        const val DEEP_CAP_BELOW_MIN = 40
+        const val DEEP_CAP_SCORE = 70.0
+        /** REM in frazione del tempo dormito → punteggio (normale 20-25%). */
+        val REM_POINTS = listOf(0.10 to 30.0, 0.15 to 60.0, 0.20 to 85.0, 0.25 to 100.0)
+        /** Efficienza = dormito / (dormito + sveglio) → punteggio. */
+        val EFFICIENCY_POINTS = listOf(0.75 to 20.0, 0.85 to 70.0, 0.90 to 90.0, 0.95 to 100.0)
+    }
+}

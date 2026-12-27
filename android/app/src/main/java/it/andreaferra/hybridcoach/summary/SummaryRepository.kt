@@ -17,9 +17,12 @@ import it.andreaferra.hybridcoach.health.SleepNight
 import it.andreaferra.hybridcoach.hevy.HevyClient
 import it.andreaferra.hybridcoach.hevy.HevyWorkout
 import it.andreaferra.hybridcoach.hevy.averageRpe
+import it.andreaferra.hybridcoach.hevy.best1Rms
 import it.andreaferra.hybridcoach.hevy.durationSec
 import it.andreaferra.hybridcoach.hevy.parseInstant
 import it.andreaferra.hybridcoach.hevy.summaryLine
+import it.andreaferra.hybridcoach.hevy.volumeKg
+import it.andreaferra.hybridcoach.hevy.workingSetCount
 import it.andreaferra.hybridcoach.intervals.IntervalsActivity
 import it.andreaferra.hybridcoach.intervals.IntervalsClient
 import it.andreaferra.hybridcoach.intervals.zoneSeconds
@@ -31,51 +34,6 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 import kotlin.math.roundToInt
-
-@Serializable
-data class DaySummary(
-    val date: LocalDate,
-    /** Attività del giorno da tutte le fonti, già senza doppioni. */
-    val activities: List<ActivityItem>,
-    /** Esercizi di palestra registrati nell'app. */
-    val gym: List<String>,
-    val recovery: DailyRecovery?,
-)
-
-@Serializable
-data class ReadinessPoint(val date: LocalDate, val score: Int?)
-
-@Serializable
-data class Summary(
-    val days: List<DaySummary>,
-    val hrvAvg: Int?,
-    val restingHrAvg: Int?,
-    /** Carico aerobico della settimana (tutti gli sport [ActivityKind.endurance]), scala tipo TSS. */
-    val weeklyLoad: Int,
-    /** Lo stesso carico diviso per sport (solo quelli presenti). */
-    val weeklyLoadByKind: Map<ActivityKind, Int>,
-    val weeklyGymSessions: Int,
-    /** Sedute aerobiche della settimana (bici, corsa, nuoto, camminata, altro). */
-    val weeklyEndurance: Int,
-    /** Prontezza di oggi; null se mancano dati. */
-    val readiness: Readiness?,
-    /** Punteggio giorno per giorno, dal più vecchio a oggi (null dove mancano dati). */
-    val readinessHistory: List<ReadinessPoint>,
-    val warnings: List<String>,
-    /** Carico unico (sport aerobici + palestra): fatica, forma e freschezza per i giorni mostrati (dal più vecchio). */
-    val load: List<LoadPoint> = emptyList(),
-    val weeklyStrengthLoad: Int = 0,
-    val weeklyTotalLoad: Int = 0,
-    /** Peso per giorno (kg), ultime 8 settimane, dal più vecchio. */
-    val weight: List<WeightPoint> = emptyList(),
-    /** Tempo negli sport aerobici diviso in aerobica bassa/alta e anaerobica, ultime 4 settimane (dalla più vecchia). */
-    val zoneWeeks: List<ZoneWeek> = emptyList(),
-    /** La notte appena passata con le fasi del sonno (per il grafico). */
-    val lastNight: SleepNight? = null,
-)
-
-@Serializable
-data class WeightPoint(val date: LocalDate, val kg: Double)
 
 /** Tipi di attività Intervals.icu considerati bici. */
 private val RIDE_TYPES = setOf(
@@ -140,8 +98,8 @@ class SummaryRepository(
         val today = LocalDate.now()
         val from = today.minusDays(days.toLong() - 1)
         // Per lo storico della prontezza servono dati da prima del periodo mostrato:
-        // 14 giorni in più per le medie di HRV/FC, 2 giorni in più per la palestra di "ieri"
-        val baselineDays = days + 14
+        // ogni giorno confronta HRV/FC con la baseline dei 60 giorni precedenti (vedi Readiness.kt)
+        val baselineDays = days + CoachConfig.Readiness.BASELINE_DAYS
         // Il carico (fatica/forma) ha bisogno di più storia: 8 settimane di attività e palestra
         val loadDays = 56
         val activitiesFrom = today.minusDays(loadDays.toLong() - 1)
@@ -158,7 +116,9 @@ class SummaryRepository(
                 .getOrDefault(emptyList())
         } else emptyList()
         val wellness = if (useIntervals) {
-            runCatching { intervals.wellness(s.intervalsAthleteId, s.intervalsApiKey, activitiesFrom.minusDays(1), today) }
+            // Benessere più lungo del resto: l'HRV si confronta con una baseline di 180 giorni (anche per lo storico)
+            val wellnessFrom = minOf(activitiesFrom.minusDays(1), today.minusDays((CoachConfig.Readiness.HRV_BASELINE_DAYS + days).toLong()))
+            runCatching { intervals.wellness(s.intervalsAthleteId, s.intervalsApiKey, wellnessFrom, today) }
                 .onFailure { warnings += "Intervals.icu benessere: ${it.message}" }
                 .getOrDefault(emptyList())
         } else emptyList()
@@ -203,7 +163,7 @@ class SummaryRepository(
         val gym = gymDao.since(activitiesFrom.toEpochDay())
 
         // ── Unione di tutte le fonti, senza doppioni ──
-        val allActivities = mergeActivities(
+        val merge = mergeActivitiesReport(
             intervalsActs.mapNotNull { it.toItem() } +
                 mwActs.map { it.toItem() } +
                 hevyWorkouts.mapNotNull { it.toItem() } +
@@ -227,18 +187,34 @@ class SummaryRepository(
                     )
                 }
         )
+        val allActivities = merge.activities
+        if (merge.discarded.isNotEmpty()) {
+            warnings += "Scartate ${merge.discarded.size} attività senza dati (durata 0 o senza FC, potenza e distanza): " +
+                merge.discarded.take(5).joinToString(", ") { "${it.title} ${it.date.dayOfMonth}/${it.date.monthValue}" } +
+                    (if (merge.discarded.size > 5) "…" else "")
+        }
+        if (merge.warmups > 0) {
+            warnings += "${merge.warmups} attività subito prima di un'altra dello stesso tipo: segnate come possibile riscaldamento"
+        }
 
-        // ── Recupero: HRV preferibilmente da Intervals (Garmin), FC a riposo e sonno da Health Connect ──
+        // ── Recupero: HRV da una sola fonte (Intervals/Garmin se basta), FC a riposo e sonno da Health Connect ──
+        val hrvByDay = singleSourceHrv(
+            wellnessByDay.mapNotNull { (d, w) -> if (d != null && w.hrv != null) d to w.hrv else null }.toMap(),
+            hcRecovery.mapNotNull { (d, r) -> r.hrvMs?.let { d to it } }.toMap(),
+        )
         val recoveryAll = (0 until baselineDays).map { offset ->
             val d = today.minusDays((baselineDays - 1 - offset).toLong())
             val hc = hcRecovery[d]
             val w = wellnessByDay[d]
             DailyRecovery(
                 date = d,
-                hrvMs = w?.hrv ?: hc?.hrvMs,
+                hrvMs = hrvByDay[d],
                 restingHr = hc?.restingHr ?: w?.restingHR?.toLong(),
                 sleepHours = hc?.sleepHours ?: w?.sleepSecs?.let { it / 3600.0 },
                 sleepStages = hc?.sleepStages,
+                deviceSleepScore = w?.sleepScore?.takeIf { it > 0 },
+                deviceReadiness = w?.readiness?.takeIf { it > 0 }?.roundToInt(),
+                vo2max = w?.vo2max?.takeIf { it > 0 },
             )
         }
         val recoveryAllByDay = recoveryAll.associateBy { it.date }
@@ -259,7 +235,9 @@ class SummaryRepository(
             restHr = recoveryAll.mapNotNull { it.restingHr }.takeIf { it.isNotEmpty() }?.average()?.roundToInt(),
         )
         // Carico e zone di intensità di ogni attività (zone stimate dove la fonte non le fornisce)
-        val activitiesWithLoad = allActivities.map { withZones(withComputedLoad(it, profile), s.maxHr, s.ftpW) }
+        // La forza dell'orologio prende RPE, serie e volume dalla palestra dell'app dello stesso giorno
+        val activitiesWithLoad = enrichStrengthWithAppGym(allActivities, gym)
+            .map { withZones(withComputedLoad(it, profile), s.maxHr, s.ftpW) }
         if (activitiesWithLoad.any { it.kind.endurance && it.kind != ActivityKind.RIDE && it.avgHr != null && it.loadBasis != LoadBasis.HR }) {
             warnings += "Imposta la FC massima nel Profilo atleta per calcolare il carico di corsa, nuoto e camminata"
         }
@@ -271,6 +249,9 @@ class SummaryRepository(
         val loadAll = loadSeries(
             dailyLoadsCache, activitiesFrom, today,
             seedAtl = seed?.atl ?: 0.0, seedCtl = seed?.ctl ?: 0.0,
+            // Forme per disciplina: aerobica dalla forma Intervals (solo bici) o dalla media del periodo; forza dalla media
+            seedEnduranceCtl = seed?.ctl ?: steadyCtlSeed(dailyLoadsCache, activitiesFrom, today) { it.endurance },
+            seedStrengthCtl = steadyCtlSeed(dailyLoadsCache, activitiesFrom, today) { it.strength },
         )
         val loadByDay = loadAll.associateBy { it.date }
 
@@ -291,29 +272,41 @@ class SummaryRepository(
                     "${e.exercise} ${e.sets}x${e.reps}" + (e.weightKg?.let { " @ $it kg" } ?: "")
                 } + hevyLinesByDay[d].orEmpty(),
                 recovery = recoveryAllByDay[d],
+                appGym = gymDayInfo(gymByDay[d].orEmpty()),
             )
         }
 
         // Giorni con forza: palestra registrata nell'app o seduta di forza da qualsiasi fonte
         val strengthDays = (gymByDay.keys + hevyLinesByDay.keys + activitiesWithLoad.filter { it.kind == ActivityKind.STRENGTH }.map { it.date }).toSet()
+        val sleepNeed = s.sleepNeedH ?: CoachConfig.Sleep.DEFAULT_NEED_H
 
-        // Prontezza di un giorno: medie personali sui 14 giorni precedenti, come per oggi
+        fun sleepNight(d: LocalDate) = recoveryAllByDay[d]?.let { r ->
+            r.sleepHours?.let { SleepNightInput(it, r.sleepStages, r.deviceSleepScore) }
+        }
+
+        // Prontezza di un giorno: baseline e trend calcolati sui giorni precedenti, come per oggi
+        fun hrvWindow(d: LocalDate) = (CoachConfig.Readiness.HRV_BASELINE_DAYS.toLong() downTo 0L).map { hrvByDay[d.minusDays(it)] }
+
         fun readinessFor(d: LocalDate): Readiness? {
-            val rec = recoveryAllByDay[d]
-            val past = recoveryAll.filter { it.date.isBefore(d) && !it.date.isBefore(d.minusDays(14)) }
-            val l = loadByDay[d]
+            val window = (CoachConfig.Readiness.BASELINE_DAYS.toLong() downTo 0L).map { d.minusDays(it) }
             return computeReadiness(
                 ReadinessInput(
-                    sleepLastNightH = rec?.sleepHours,
-                    sleepLast3H = (0L..2L).mapNotNull { recoveryAllByDay[d.minusDays(it)]?.sleepHours },
-                    hrvToday = rec?.hrvMs,
-                    hrvHistory = past.mapNotNull { it.hrvMs },
-                    restingHrToday = rec?.restingHr?.toDouble(),
-                    restingHrHistory = past.mapNotNull { it.restingHr?.toDouble() },
-                    atl = l?.atl,
-                    ctl = l?.ctl,
-                    strengthYesterday = d.minusDays(1) in strengthDays,
-                    strengthDayBefore = d.minusDays(2) in strengthDays,
+                    sleepLastNight = sleepNight(d),
+                    sleepLast3 = (0L..2L).mapNotNull { sleepNight(d.minusDays(it)) },
+                    sleepNeedH = sleepNeed,
+                    hrvSeries = hrvWindow(d),
+                    rhrSeries = window.map { recoveryAllByDay[it]?.restingHr?.toDouble() },
+                    atl = loadByDay[d]?.atl,
+                    ctl = loadByDay[d]?.ctl,
+                    // Carico di forza dei 7 giorni prima (ieri per primo); i giorni con forza senza carico contano come seduta
+                    strengthLoads = (1L..7L).map { i ->
+                        val day = d.minusDays(i)
+                        (dailyLoadsCache[day]?.strength ?: 0.0).let { if (it <= 0 && day in strengthDays) 1.0 else it }
+                    },
+                    muscleAtl = loadByDay[d.minusDays(1)]?.muscleAtl,
+                    recoveryHours = recoveryHours(
+                        activitiesWithLoad, d.atTime(CoachConfig.Readiness.RECOVERY_WAKE_HOUR, 0), profile.maxHr, profile.restHr,
+                    ),
                 )
             )
         }
@@ -321,6 +314,58 @@ class SummaryRepository(
             val d = today.minusDays(offset.toLong())
             ReadinessPoint(d, readinessFor(d)?.score)
         }
+
+        // Parametri effettivamente usati (per l'export): profilo, altrimenti Intervals
+        val intervalsFtp = intervalsActs.firstNotNullOfOrNull { it.ftp }
+        val intervalsMaxHr = intervalsActs.firstNotNullOfOrNull { it.athleteMaxHr }
+        val usedMaxHr = s.maxHr ?: intervalsMaxHr
+        val usedRestHr = profile.restHr ?: intervalsActs.firstNotNullOfOrNull { it.restingHr }
+        val params = CalcParams(
+            ftpW = s.ftpW ?: intervalsFtp,
+            ftpFromProfile = s.ftpW != null,
+            maxHr = usedMaxHr,
+            maxHrFromProfile = s.maxHr != null,
+            restHr = usedRestHr,
+            thresholdHr = if (usedMaxHr != null && usedRestHr != null && usedMaxHr > usedRestHr) thresholdHr(usedMaxHr, usedRestHr) else null,
+            sleepNeedH = sleepNeed,
+        )
+        val todayWindow = (CoachConfig.Readiness.BASELINE_DAYS.toLong() downTo 0L).map { today.minusDays(it) }
+
+        // ── Livello di forma per disciplina (Fitness.kt) ──
+        val loadToday = loadByDay[today]
+        val loadBefore = loadByDay[today.minusDays(CoachConfig.Fitness.TREND_DAYS)]
+        val liftSamples = liftSamplesFromGym(gym) + hevyWorkouts.flatMap { w ->
+            val date = parseInstant(w.startTime)?.atZone(zone)?.toLocalDate() ?: return@flatMap emptyList()
+            w.best1Rms().map { (name, kg) -> LiftSample(name, date, kg) }
+        }
+        // VO2max: ultimo valore Garmin noto (benessere Intervals); trend da Garmin se ci sono due letture,
+        // altrimenti stimato dalla relazione FC-potenza delle uscite in bici
+        val vo2ByDay = recoveryAll.mapNotNull { r -> r.vo2max?.let { r.date to it } }.toMap()
+        val garminVo2 = lastKnownVo2max(vo2ByDay, today)
+        var vo2Today = garminVo2?.second
+        var vo2Trend = garminVo2Trend(vo2ByDay, today)
+        var vo2Estimated = false
+        if (vo2Trend == null) {
+            estimatedVo2Trend(activitiesWithLoad, today, weight.lastOrNull()?.kg, params.maxHr, params.restHr)?.let { (est, trend) ->
+                if (vo2Today == null) vo2Today = est
+                vo2Trend = trend
+                vo2Estimated = true
+            }
+        }
+        val status = loadToday?.let { lt ->
+            trainingStatus(
+                hrv = hrvStatus(hrvWindow(today)),
+                atl = lt.atl, ctl = lt.ctl, ctlBefore = loadBefore?.ctl,
+                acute7 = loadAll.takeLast(7).sumOf { it.load },
+                vo2Today = vo2Today,
+                vo2Trend = vo2Trend,
+                focus = loadFocus(activitiesWithLoad, today),
+                vo2Estimated = vo2Estimated,
+                vo2Date = garminVo2?.first?.takeIf { it.isBefore(today.minusDays(6)) },
+                vo2ValueEstimated = garminVo2 == null && vo2Today != null,
+            )
+        }
+        val strengthLevel = loadToday?.let { strengthFitness(it.strengthCtl, strengthProgress(liftSamples, today), loadBefore?.strengthCtl) }
 
         val lastWeek = today.minusDays(6)
         val week = activitiesWithLoad.filter { !it.date.isBefore(lastWeek) }
@@ -347,6 +392,11 @@ class SummaryRepository(
                 today,
             ),
             lastNight = runCatching { health.lastNight(granted) }.getOrNull(),
+            params = params,
+            hrvBaseline = hrvStatus(hrvWindow(today))?.let(::hrvBaselineInfo),
+            rhrBaseline = restingHrStatus(todayWindow.map { recoveryAllByDay[it]?.restingHr?.toDouble() })?.let(::rhrBaselineInfo),
+            trainingStatus = status,
+            strengthFitness = strengthLevel,
         )
     }
 
@@ -372,6 +422,7 @@ class SummaryRepository(
             ftpW = ftp,
             athleteMaxHr = athleteMaxHr,
             athleteRestHr = restingHr,
+            rpe = rpe,
             // Bici: zone di potenza se ci sono, altrimenti di FC; altri sport solo FC
             zones = (if (intervalsKind(type) == ActivityKind.RIDE) splitFromZoneSeconds(zoneSeconds(powerZoneTimes)) else null)
                 ?: splitFromZoneSeconds(zoneSeconds(hrZoneTimes)),
@@ -393,7 +444,7 @@ class SummaryRepository(
         )
     }
 
-    /** Seduta Hevy come attività di forza; carico ≈ da durata e RPE medio delle serie, se l'utente lo segna. */
+    /** Seduta Hevy come attività di forza: serie, volume e RPE medio (se l'utente lo segna); il carico lo calcola withComputedLoad. */
     private fun HevyWorkout.toItem(): ActivityItem? {
         val start = parseInstant(startTime)?.let { LocalDateTime.ofInstant(it, zone) } ?: return null
         val dur = durationSec()
@@ -405,8 +456,9 @@ class SummaryRepository(
             start = start,
             title = title?.takeIf { it.isNotBlank() } ?: "Palestra",
             durationSec = dur,
-            load = if (dur != null && rpe != null) estimatedLoad(dur / 60, rpe) else null,
-            loadEstimated = true,
+            rpe = rpe,
+            sets = workingSetCount().takeIf { it > 0 },
+            volumeKg = volumeKg(),
         )
     }
 

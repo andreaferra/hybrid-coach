@@ -35,10 +35,13 @@ Tutto il codice è in `android/app/src/main/java/it/andreaferra/hybridcoach/`:
 |---|---|
 | `HybridCoachApp.kt` | `Application` + `AppContainer` (DI manuale); all'avvio crea il canale notifiche e pianifica i lavori in background |
 | `data/GymDatabase.kt` | Room **v3**: `GymEntry`, `ManualActivity`, `WorkoutTemplate` (scheda, esercizi in JSON); migrazioni 1→2 e 2→3 |
-| `data/SettingsStore.kt` | DataStore: ID atleta Intervals, obiettivo, email MyWhoosh, FTP e FC max, notifica del mattino; API key Intervals e Hevy, token MyWhoosh e GitHub **cifrati** con `SecretBox` (migra la vecchia API key in chiaro) |
+| `data/SettingsStore.kt` | DataStore: ID atleta Intervals, obiettivo, email MyWhoosh, FTP, FC max e bisogno di sonno, notifica del mattino; API key Intervals e Hevy, token MyWhoosh e GitHub **cifrati** con `SecretBox` (migra la vecchia API key in chiaro) |
 | `hevy/HevyClient.kt`, `HevyMapping.kt` | Import degli allenamenti da Hevy (API ufficiale, serve Hevy Pro); testato in `HevyMappingTest` |
+| `hevy/HevyModels.kt` | Modelli JSON dell'API Hevy (separati dal client per poterli usare nei test) |
+| `health/DailyRecovery.kt` | Recupero di un giorno (HRV, FC riposo, sonno, fasi) |
 | `data/SecretBox.kt` | Cifratura AES-GCM con chiave nell'Android Keystore (EncryptedSharedPreferences è deprecato) |
 | `hevy/HevyClient.kt`, `HevyMapping.kt` | API pubblica Hevy (`GET /v1/workouts`, header `api-key`, max 10 per pagina, dal più recente); righe esercizio leggibili, durata e RPE medio (funzioni pure, testate in `HevyMappingTest`) |
+| `integration/MyWhoosh2Garmin.kt` | Tasto "Sincronizza su Garmin" (riquadro MyWhoosh): chiede all'app `com.mywhoosh2garmin` di sincronizzare subito con l'azione `com.mywhoosh2garmin.action.SYNC_NOW`; se manca o è vecchia porta al download. Il pacchetto è in `<queries>` del manifest |
 | `mywhoosh/MyWhooshClient.kt`, `MyWhooshParser.kt` | Login e elenco attività MyWhoosh, portati da `andreaferra/mywhoosh2garmin`; parser tollerante testato |
 | `summary/Activities.kt` | Modello unico `ActivityItem` (fonte, tipo, ora, metriche) e `mergeActivities` per unire tutte le fonti senza doppioni |
 | `summary/Load.kt` | Carico su scala unica tipo TSS: `powerLoad` (bici), `hrLoad` (hrTSS da TRIMP), `withComputedLoad`; testato in `LoadTest` |
@@ -47,8 +50,10 @@ Tutto il codice è in `android/app/src/main/java/it/andreaferra/hybridcoach/`:
 | `intervals/IntervalsClient.kt` | `GET .../activities` e `GET .../wellness` (HRV Garmin, sonno, FC riposo, fatica `atl` e forma `ctl`), Basic auth con utente `API_KEY` |
 | `summary/Load.kt` | Prima parte: carico di ogni attività su scala unica (`withComputedLoad`: potenza, cardio, RPE, fonte; testato in `LoadTest`). Seconda parte: carico totale giornaliero `dailyLoads` (aerobico + forza) e `loadSeries` (ATL 7 gg, CTL 42 gg, TSB); testato in `DailyLoadTest` |
 | `summary/Zones.kt` | Tre fasce di intensità (aerobica bassa Z1-2, alta Z3-4, anaerobica Z5+) da tempi per zona Intervals, campioni FC di Health Connect o stima da intensità media/RPE; `zoneWeeks`; testato in `ZonesTest` |
+| `summary/TrainingStatus.kt` | **Stato dell'allenamento** aerobico sulla logica del Training Status di Garmin: etichetta (Picco, Produttivo, Mantenimento, Recupero, Improduttivo, Sbilanciato, Detraining, Overreaching) da trend VO2max (ultimo valore Garmin noto via Intervals `vo2max`; trend da due letture Garmin diverse, altrimenti stimato dalla relazione FC-potenza delle uscite in bici regolari, mediana 4 sett. vs 4 prima, `vo2maxFromRide`), stato HRV, carico acuto ATL/CTL e Load Focus 4 settimane; testato in `TrainingStatusTest` |
+| `summary/Fitness.kt` | **Livello di forma palestra** 0-100: CTL forza 60% + progressi 1RM stimato (4 sett. vs 4 prima, palestra app + Hevy) 40%; andamento a 4 settimane; testato in `FitnessTest` |
 | `summary/GymProgress.kt` | 1RM stimato (Epley), progressi per esercizio, volume settimanale; testato in `GymProgressTest` |
-| `summary/SummaryCache.kt` | Ultimo `Summary` in JSON su file (scrittura atomica): mostrato subito all'apertura e letto dal widget |
+| `summary/SummaryCache.kt` | Ultimo `Summary` in JSON su file (scrittura atomica): mostrato subito all'apertura e letto dal widget; salvato con `CoachConfig.FORMULA_VERSION`, una cache di versione diversa si cancella (migrazione: tutto si ricalcola con le formule nuove) |
 | `refresh/RefreshService.kt` | Unico punto che scarica il riepilogo, aggiorna cache e widget (usato da app e worker) |
 | `backup/Backup.kt`, `BackupRepository.kt` | Backup JSON (palestra, manuali, schede, impostazioni non segrete) su file scelto con SAF; il ripristino aggiunge solo ciò che manca; testato in `BackupTest` |
 | `widget/ReadinessWidget.kt` | Widget Glance con la prontezza, legge solo la cache |
@@ -56,8 +61,10 @@ Tutto il codice è in `android/app/src/main/java/it/andreaferra/hybridcoach/`:
 | `update/UpdateChecker.kt` | Controllo nuove release su GitHub (repo privato: token facoltativo cifrato); prende il numero di build più alto |
 | `util/TimeSerializers.kt` | Serializer kotlinx per `LocalDate`/`LocalDateTime` (cache e backup) |
 | `summary/Readiness.kt` | Punteggio di prontezza 0-100 e fasce `READINESS_BANDS` con consiglio (funzioni pure, testate in `ReadinessTest`) |
-| `summary/SummaryRepository.kt` | Unisce le tre fonti in `Summary`/`DaySummary`; raccoglie gli errori come `warnings` invece di fallire |
-| `summary/ExportFormatter.kt` | `exportMarkdown`: dati in Markdown (obiettivo, prontezza, attività, palestra, recupero, domanda finale) per un assistente AI; testato in `ExportFormatterTest` |
+| `summary/CoachConfig.kt` | **Tutte le costanti** di carico, doppioni, prontezza ed export, con il perché di ogni numero |
+| `summary/Summary.kt` | Modello `Summary`/`DaySummary` (senza Android, in cache come JSON) |
+| `summary/SummaryRepository.kt` | Unisce le fonti in `Summary`/`DaySummary`; raccoglie gli errori come `warnings` invece di fallire |
+| `summary/ExportFormatter.kt` | `exportMarkdown`: dati in Markdown (obiettivo, parametri usati, baseline e trend, prontezza con note, attività con IF, palestra con RPE/serie/volume, recupero, carico con fatica muscolare, avviso peso, domanda finale) per un assistente AI; dati mancanti = "n.d."; testato in `ExportFormatterTest` |
 | `ui/ViewModels.kt` | `TodayViewModel`, `GymViewModel`, `SettingsViewModel`, `ExportViewModel` + factory `appViewModelFactory` |
 | `ui/ExportViews.kt` | Riquadro "Esporta per AI" (7/14/28 giorni, domanda facoltativa, condividi o copia) e `HandleExportResult` (menù di condivisione Android / appunti) |
 | `ui/Theme.kt` | Tema scuro (sempre), colori `HcColors` (Warning arancione per gli avvisi, Error rosso solo per errori veri), `HcCard`, `StatTile`, `SectionTitle` (tutti con parametro `help` facoltativo), `rememberConfirm()` (Toast di conferma) |
@@ -65,16 +72,18 @@ Tutto il codice è in `android/app/src/main/java/it/andreaferra/hybridcoach/`:
 | `ui/Charts.kt` | `LineChart` (più serie), `BarChart`, `StackedBarChart` e `Hypnogram` (fasi del sonno) generici su Canvas |
 | `ui/MainActivity.kt` | Scaffold con bottom bar e Navigation Compose (Oggi, Registra, Impostazioni). Niente menù laterale: con 3 sezioni la barra in basso è più comoda |
 | `ui/ReadinessViews.kt` | Card prontezza: spiegazione (icona ⓘ), grafico 14 giorni con fasce colorate (Canvas, tocco per il valore), legenda macro stati |
-| `ui/TodayScreen.kt` | Riepilogo settimanale, carico totale, recupero di oggi rispetto alla media, peso, schede dei 14 giorni |
+| `ui/TodayScreen.kt` | Stato di forma (stato dell'allenamento aerobico + livello palestra), riepilogo settimanale, carico totale, recupero di oggi rispetto alla media, peso, schede dei 14 giorni |
 | `ui/GymScreen.kt` | Scheda "Registra": sottoschede Attività (inserimento manuale) e Palestra (esercizi, schede, progressi, storico) |
-| `ui/SettingsScreen.kt` | Riquadri Intervals, MyWhoosh, Hevy, Obiettivo, Notifica del mattino, Backup, Profilo atleta (FTP, FC max), Esporta per AI, Verifica fonti, Aggiornamenti |
+| `ui/SettingsScreen.kt` | Riquadri Intervals, MyWhoosh, Hevy, Obiettivo, Notifica del mattino, Backup, Profilo atleta (FTP, FC max, bisogno di sonno), Esporta per AI, Verifica fonti, Aggiornamenti |
 | `ui/PrivacyActivity.kt` | Spiegazione dell'uso dei dati, richiesta da Health Connect (intent `ACTION_SHOW_PERMISSIONS_RATIONALE` e alias per Android 14+ nel manifest) |
 
 ## Regole del dominio da rispettare
 
 - **Doppioni** (`summary/Dedup.kt` + `summary/Activities.kt`, testati in `DedupTest` e `ActivitiesTest`):
-  - tutte le attività (Intervals, MyWhoosh, Health Connect, manuali) passano da `mergeActivities`: due sedute dello **stesso tipo** sono la stessa se iniziano a meno di 10 minuti e la durata differisce al massimo del 15% o di 3 minuti;
-  - tra i doppioni si tiene quella con più dati (`richness`); a parità vince la fonte con rank più alto (Intervals > MyWhoosh = Hevy > Health Connect > Manuale) e, dentro Intervals, la copia col nome "MyWhoosh";
+  - tutte le attività (Intervals, MyWhoosh, Health Connect, manuali) passano da `mergeActivitiesReport`; prima i valori 0 (FC, potenza, distanza) diventano "mancanti" e si **scartano** le attività con durata 0 o senza FC, potenza, distanza, RPE né carico della fonte (mai Hevy e manuali), con un avviso;
+  - due sedute dello **stesso tipo** sono la stessa se si **sovrappongono** per più di 5 minuti o per almeno metà della più corta (`sessionRelation`); senza durata, se iniziano a meno di 10 minuti;
+  - tra i doppioni vince prima la **potenza**, poi la **FC**, poi `richness`; a parità la fonte con rank più alto (Intervals > MyWhoosh = Hevy > Health Connect > Manuale) e, dentro Intervals, la copia col nome "MyWhoosh"; la vincitrice prende dall'altra FC, distanza, RPE e zone che le mancano;
+  - due sedute dello stesso tipo **consecutive** (pausa ≤ 10 minuti o sovrapposizione entro i 5) restano due, ma la prima è segnata `possibleWarmup` (UI ed export);
   - le attività senza ora (manuali senza ora) non si scartano mai;
   - se Intervals è configurato, da Health Connect si escludono comunque le attività di ciclismo (`EXERCISE_TYPE_BIKING`, `BIKING_STATIONARY`).
 - **Tipi di attività** (`ActivityKind`): RIDE, RUN, SWIM, WALK, STRENGTH, OTHER. Tutti tranne STRENGTH sono `endurance` e si sommano nel **carico aerobico** settimanale (anche diviso per sport). I nomi dell'enum sono salvati nel DB per le attività manuali: non rinominarli. Mappatura da Intervals (`intervalsKind`) e da Health Connect in `SummaryRepository`.
@@ -82,17 +91,17 @@ Tutto il codice è in `android/app/src/main/java/it/andreaferra/hybridcoach/`:
   - bici: **potenza** (TSS da NP, o potenza media, e FTP); se manca, cardio;
   - altri sport aerobici: **solo cardio** (hrTSS: TRIMP di Banister con FC media, FC max e FC a riposo; soglia = 85% della riserva cardiaca), mai la potenza;
   - senza dati: si tiene l'RPE (manuali, "≈") o il carico di Intervals (`LoadBasis.SOURCE`);
-  - forza: niente cardio, solo RPE;
+  - forza: **session-RPE** = minuti × RPE × k (k = 0,113: 60' a RPE 7 ≈ 47, come 1 h in Z2), base `SESSION_RPE`, mai il carico di Intervals; RPE dall'utente (Hevy, `icu_rpe` di Intervals, palestra dell'app dello stesso giorno via `enrichStrengthWithAppGym`), altrimenti stimato da FC media in % della riserva e numero di serie (`estimateStrengthRpe`, segnato "≈"), ultima riserva RPE 6;
   - FTP e FC max dal **Profilo atleta** nelle impostazioni, altrimenti quelli di Intervals (`icu_ftp`, `athlete_max_hr`); FC a riposo = media personale dal recupero, altrimenti `icu_resting_hr`;
   - la UI e l'export mostrano sempre come è stato calcolato (`loadBasis`).
 - **Zone** (`summary/Zones.kt`): solo sport aerobici; fonte in ordine: tempi per zona Intervals (bici: potenza, poi FC; altri: FC), campioni FC di Health Connect (soglie 80%/90% della FC max), stima dell'intera attività dall'intensità media (potenza/FTP 75%/105%, FC/FCmax 80%/90%) o dall'RPE (1-4, 5-7, 8-10). Le stime sono segnalate.
 - **Sonno:** si conta il tempo dormito (fasi leggero, profondo, REM, "dormendo"), mai il tempo a letto; senza fasi, la durata della sessione.
-- **Recupero:** HRV preferibilmente dal benessere Intervals (Garmin non lo manda a Health Connect); FC a riposo e sonno da Health Connect, con Intervals come riserva.
-- **Carico totale** (`summary/Load.kt`, seconda parte): 8 settimane di attività da tutte le fonti + palestra; per ogni attività il carico di `withComputedLoad` (potenza/cardio/RPE/fonte), altrimenti stimato dalla durata (bici 55/h, forza RPE 6, altri sport RPE 5); palestra app = serie × 3 min alla RPE media o 7; forza Garmin e palestra app nello stesso giorno: si tiene il valore più alto, non la somma. Si parte dai valori Intervals (solo bici) del giorno prima della finestra.
-- **Prontezza** (`summary/Readiness.kt`): media pesata di componenti 0-100 (sonno stanotte 20%, sonno 3 notti 10%, HRV vs media 25%, FC riposo vs media 15%, carico ATL/CTL **del carico unico** 20%, forza ieri/l'altro ieri 10%); i componenti senza dati si escludono e il peso si ridistribuisce; servono almeno 2 componenti. Fasce come Garmin (95/75/50/25). Lo storico dei 14 giorni usa per ogni giorno le medie dei 14 giorni precedenti (per questo si leggono 28 giorni di recupero). Non è il Training Readiness di Garmin, che non è leggibile.
+- **Recupero:** HRV da **una sola fonte** per tutta la serie (`singleSourceHrv`: benessere Intervals/Garmin se ha almeno 14 giorni, altrimenti Health Connect; mai mescolate giorno per giorno); FC a riposo e sonno da Health Connect, con Intervals come riserva.
+- **Carico totale** (`summary/Load.kt`, seconda parte): 8 settimane di attività da tutte le fonti + palestra; per ogni attività il carico di `withComputedLoad` (potenza/cardio/RPE/fonte), altrimenti stimato dalla durata (bici 55/h, forza sRPE a RPE 6, altri sport RPE 5); palestra app = session-RPE con durata serie × 3 min e RPE medio (o stimato dalle serie); forza Garmin e palestra app nello stesso giorno: si tiene il valore più alto, non la somma. Si parte dai valori Intervals (solo bici) del giorno prima della finestra. **Fatica muscolare** (`LoadPoint.muscleAtl`): media esponenziale del solo carico di forza, costante 3,5 giorni. **CTL per disciplina** (`enduranceCtl`, `strengthCtl`): stessa costante di 42 giorni sul solo carico aerobico o di forza; partenza dalla forma Intervals (aerobica) o dalla media giornaliera del periodo (`steadyCtlSeed`).
+- **Prontezza** (`summary/Readiness.kt`, costanti in `CoachConfig.Readiness`/`.Sleep`): come il Training Readiness di Garmin, **100 meno penalità** (mai media pesata: compensava i fattori cattivi e stava +22 sopra Garmin, fino a +45 nei giorni brutti). Penalità: sonno stanotte 0,97 × (82 − punteggio) — punteggio del sonno Garmin (`sleepScore` di Intervals) se c'è, altrimenti calcolato (durata vs **bisogno** del Profilo atleta, profondo, REM, efficienza; fasi o REM = 0 = mancanti); sonno 3 notti 0,6 × (85 − media); **tempo di recupero** stimato alle 6 (`recoveryHours`: 0,45 h per punto di carico delle sedute con FC ≥ 40% della riserva, smaltite un'ora per ora) × 0,35, max 40; **HRV** media 7 gg di ln(rMSSD) vs baseline **180 gg**, z con la DS delle **medie a 7 giorni** (`weeklyMeanSd`, come il range bilanciato di Garmin; −1,5 DS = HRV bassa = −34; benessere Intervals letto per 194 giorni); FC riposo vs baseline 60 gg; trend 7 vs 28 gg (max −5); carico solo se ATL/CTL > 1,3; forza 0,15 × (100 − punteggio forza). Tarato su 14 giorni di confronto con Garmin, uno con HRV bilanciata (errore medio ~5, test `confronto con Garmin su 14 giorni`): se cambi un coefficiente, quel test deve restare verde. Componenti senza dati non tolgono nulla; servono almeno 2 componenti. Nota "carico basso ma recupero incompleto" con ATL/CTL < 0,8 e HRV bassa. Il `readiness` del benessere Intervals (Garmin) si mostra solo per confronto. Fasce come Garmin (95/75/50/25).
 - **Fonti indipendenti:** se una fonte fallisce (permessi mancanti, Intervals giù), il riepilogo deve comunque mostrare le altre e un avviso.
 - **Health Connect:** la FC media di una seduta si calcola dai campioni `HeartRateRecord` dentro l'intervallo della seduta (permesso `READ_HEART_RATE`; senza permesso la seduta arriva senza FC). Ogni nuovo tipo di record richiede di aggiornare *insieme* il set `permissions` in `HealthRepository` e i `<uses-permission android:name="android.permission.health.READ_...">` nel manifest. Garmin non scrive tutto (per esempio Body Battery non è un tipo di Health Connect).
-- **Hevy:** ogni allenamento diventa un'attività di forza (passa dai doppioni, carico ≈ da durata e RPE medio se presente) e i suoi esercizi finiscono **sempre** nella palestra del giorno (`DaySummary.gym`), anche se tra i doppioni vince la seduta dell'orologio. Le serie di riscaldamento non contano. API key cifrata con `SecretBox` come quella di Intervals.
+- **Hevy:** ogni allenamento diventa un'attività di forza (passa dai doppioni, con serie allenanti, volume e RPE medio se presente; carico session-RPE) e i suoi esercizi finiscono **sempre** nella palestra del giorno (`DaySummary.gym`), anche se tra i doppioni vince la seduta dell'orologio. Le serie di riscaldamento non contano. API key cifrata con `SecretBox` come quella di Intervals.
 - **Niente Strava:** scelta voluta per via dei termini della sua API.
 - **Segreti:** API key Intervals e Hevy e token MyWhoosh solo cifrati con `SecretBox` nel DataStore; la password MyWhoosh non si salva; la UI non mostra mai la chiave salvata. Niente segreti in codice, log o file versionati.
 - **MyWhoosh:** API non ufficiali, possono cambiare. Su 401 la sessione si cancella e l'utente rifà l'accesso.
@@ -100,7 +109,7 @@ Tutto il codice è in `android/app/src/main/java/it/andreaferra/hybridcoach/`:
 - **Spiegazioni:** ogni campo di inserimento e ogni valore mostrato ha la sua ⓘ. Un campo o valore nuovo va aggiunto insieme al suo testo in `Help` (campi di testo: `trailingIcon = { InfoButton(...) }`; riquadri e titoli: parametro `help`). I testi devono restare coerenti con i calcoli: se cambi una regola, aggiorna anche la spiegazione.
 - **Background:** Health Connect in background richiede `READ_HEALTH_DATA_IN_BACKGROUND` (chiesto solo se la funzione è disponibile); senza, i worker usano solo Intervals/MyWhoosh/Hevy. Il widget non va mai in rete.
 - **Backup:** mai API key, token o password nel file; il ripristino non sovrascrive impostazioni già presenti.
-- **Export per AI:** mai includere credenziali o token; solo dati di allenamento e obiettivo. Condivisione tramite `Intent.ACTION_SEND` (testo), così l'utente sceglie l'app.
+- **Export per AI:** mai includere credenziali o token; solo dati di allenamento e obiettivo. Condivisione tramite `Intent.ACTION_SEND` (testo), così l'utente sceglie l'app. Se l'obiettivo è vuoto, `ExportViewModel` passa a `NeedsGoal` e `HandleExportResult` lo chiede (finestra) prima di esportare. Nelle tabelle un dato mancante è "n.d." (mai cella vuota), "–" se non si applica (es. IF per la forza).
 - **Attività manuali:** carico stimato da durata e RPE (`estimatedLoad`, ~TSS), mostrato con "≈" e non usato per scegliere tra doppioni.
 
 ## Comandi
@@ -124,5 +133,6 @@ Serve `android/local.properties` con `sdk.dir=...` (lo crea Android Studio; è i
 - Nessun test su dispositivo nell'ambiente di sviluppo: UI e integrazioni (Health Connect, MyWhoosh, widget, notifiche) vanno verificate sul telefono.
 - Test JUnit in `android/app/src/test/` (`./gradlew testDebugUnitTest`, eseguiti anche dalla GitHub Action). Logica non banale va estratta in funzioni pure e testata.
 - Room usa `exportSchema = false`, versione 3: ogni modifica alle entity richiede una nuova `Migration` (mai `fallbackToDestructiveMigration()`: si perderebbero i dati della palestra).
-- `Summary` e le classi che contiene sono `@Serializable` (cache): aggiungendo campi metti un valore di default, così la cache vecchia si legge ancora.
+- `Summary` e le classi che contiene sono `@Serializable` (cache): aggiungendo campi metti un valore di default, così la cache vecchia si legge ancora. Se cambi una **formula**, incrementa `CoachConfig.FORMULA_VERSION`: la cache calcolata con le regole vecchie viene scartata.
+- Le costanti delle formule stanno **solo** in `summary/CoachConfig.kt` (le soglie delle zone in `Zones.kt` sono rimaste lì).
 - Commit in italiano, messaggi brevi che spiegano il perché.

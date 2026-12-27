@@ -9,6 +9,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
@@ -18,6 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -103,5 +105,26 @@ fun HandleExportResult(vm: ExportViewModel) {
             Toast.makeText(context, "Copiato: incollalo nella chat dell'AI", Toast.LENGTH_SHORT).show()
         }
         vm.consumed()
+    }
+
+    // Obiettivo mancante: lo si chiede prima di esportare (AlertDialog = finestra sopra la schermata)
+    if (state is ExportViewModel.ExportState.NeedsGoal) {
+        var goal by rememberSaveable { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { vm.consumed() },
+            containerColor = HcColors.Card,
+            title = { Text("Qual è il tuo obiettivo?") },
+            text = {
+                OutlinedTextField(
+                    goal, { goal = it },
+                    label = { Text("Obiettivo") },
+                    placeholder = { Text("Es. granfondo a maggio, più forza nelle gambe") },
+                    trailingIcon = { InfoButton(Help.EXPORT_GOAL) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = { TextButton(onClick = { vm.saveGoalAndExport(goal) }, enabled = goal.isNotBlank()) { Text("Salva ed esporta") } },
+            dismissButton = { TextButton(onClick = { vm.consumed() }) { Text("Annulla") } },
+        )
     }
 }

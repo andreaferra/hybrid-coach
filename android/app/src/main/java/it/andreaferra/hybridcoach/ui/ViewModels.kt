@@ -27,6 +27,7 @@ import it.andreaferra.hybridcoach.summary.Summary
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import kotlin.math.roundToInt
 
 sealed interface SummaryState {
     data object Loading : SummaryState
@@ -87,7 +88,7 @@ class TodayViewModel(private val c: AppContainer) : ViewModel() {
     }
 
     private suspend fun checkUpdate() {
-        val token = c.settings.current().githubToken.takeIf { it.isNotBlank() } ?: return
+        val token = c.settings.current().githubToken
         _update.value = runCatching { c.updates.latest(token) }.getOrNull()?.takeIf { it.buildNumber > BuildConfig.VERSION_CODE }
     }
 }
@@ -100,6 +101,8 @@ class ExportViewModel(private val c: AppContainer) : ViewModel() {
         /** [text] pronto: la UI lo condivide o lo copia, poi chiama [consumed]. */
         data class Ready(val text: String, val share: Boolean) : ExportState
         data class Error(val message: String) : ExportState
+        /** Obiettivo non impostato: la UI lo chiede e poi chiama [saveGoalAndExport] (o [consumed] per annullare). */
+        data class NeedsGoal(val days: Int, val question: String, val share: Boolean) : ExportState
     }
 
     private val _state = MutableStateFlow<ExportState>(ExportState.Idle)
@@ -110,6 +113,11 @@ class ExportViewModel(private val c: AppContainer) : ViewModel() {
         if (_state.value is ExportState.Working) return
         _state.value = ExportState.Working
         viewModelScope.launch {
+            // Senza obiettivo l'analisi dell'AI è generica: prima si chiede all'utente
+            if (c.settings.current().goal.isBlank()) {
+                _state.value = ExportState.NeedsGoal(days, question, share)
+                return@launch
+            }
             _state.value = runCatching {
                 val summary = c.summary.build(days)
                 exportMarkdown(summary, c.settings.current().goal, LocalDate.now(), question)
@@ -119,6 +127,17 @@ class ExportViewModel(private val c: AppContainer) : ViewModel() {
 
     fun consumed() {
         _state.value = ExportState.Idle
+    }
+
+    /** Salva l'obiettivo inserito nella finestra e riprende l'export interrotto. */
+    fun saveGoalAndExport(goal: String) {
+        val pending = _state.value as? ExportState.NeedsGoal ?: return
+        if (goal.isBlank()) return
+        viewModelScope.launch {
+            c.settings.saveGoal(goal)
+            _state.value = ExportState.Idle
+            export(pending.days, pending.question, pending.share)
+        }
     }
 }
 
@@ -204,11 +223,13 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     }
 
     /** Valori fuori da intervalli plausibili si scartano (= non impostati). */
-    fun saveProfile(ftp: String, maxHr: String) {
+    fun saveProfile(ftp: String, maxHr: String, sleepNeedH: String = "") {
         viewModelScope.launch {
             c.settings.saveProfile(
                 ftpW = ftp.trim().toIntOrNull()?.takeIf { it in 50..600 },
                 maxHr = maxHr.trim().toIntOrNull()?.takeIf { it in 120..230 },
+                // "7,5" o "7.5" ore → minuti; tra 5 e 11 ore
+                sleepNeedMin = sleepNeedH.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it in 5.0..11.0 }?.let { (it * 60).roundToInt() },
             )
         }
     }
@@ -254,10 +275,6 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
         _updateUrl.value = null
         viewModelScope.launch {
             val token = c.settings.current().githubToken
-            if (token.isBlank()) {
-                _updateStatus.value = "Serve un token GitHub (vedi sotto) oppure apri la pagina delle release"
-                return@launch
-            }
             _updateStatus.value = runCatching { c.updates.latest(token) }.fold(
                 { r ->
                     when {

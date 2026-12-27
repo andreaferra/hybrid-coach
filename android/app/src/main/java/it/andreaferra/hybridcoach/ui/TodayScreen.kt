@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.MonitorWeight
@@ -54,6 +55,8 @@ import it.andreaferra.hybridcoach.summary.IntensitySplit
 import it.andreaferra.hybridcoach.summary.ActivityKind
 import it.andreaferra.hybridcoach.summary.ActivitySource
 import it.andreaferra.hybridcoach.summary.DaySummary
+import it.andreaferra.hybridcoach.summary.FitnessScore
+import it.andreaferra.hybridcoach.summary.TrainingState
 import it.andreaferra.hybridcoach.summary.Summary
 import java.time.Instant
 import java.time.LocalDate
@@ -136,7 +139,8 @@ fun TodayScreen(vm: TodayViewModel, exportVm: ExportViewModel) {
             }
             is SummaryState.Error -> item { HcCard { Text(s.message, color = MaterialTheme.colorScheme.error) } }
             is SummaryState.Ready -> {
-                s.summary.readiness?.let { r -> item { ReadinessCard(r, s.summary.readinessHistory) } }
+                s.summary.readiness?.let { r -> item { ReadinessCard(r, s.summary.readinessHistory, s.summary.days.maxByOrNull { it.date }?.recovery?.deviceReadiness) } }
+                if (s.summary.trainingStatus != null || s.summary.strengthFitness != null) item { FitnessCard(s.summary) }
                 item { WeekCard(s.summary) }
                 if (s.summary.load.isNotEmpty()) item { LoadCard(s.summary) }
                 if (s.summary.zoneWeeks.any { it.split.totalSec > 0 }) item { ZonesCard(s.summary) }
@@ -187,6 +191,54 @@ private fun WeekCard(summary: Summary) {
     }
 }
 
+/**
+ * Stato di forma: per gli sport aerobici lo stato dell'allenamento come Garmin (etichetta + fattori),
+ * per la palestra il livello 0-100. Diverso dalla prontezza, che dice quanto sei riposato oggi.
+ */
+@Composable
+private fun FitnessCard(summary: Summary) {
+    HcCard(title = "Stato di forma", icon = Icons.Outlined.EmojiEvents, help = Help.FITNESS_CARD) {
+        summary.trainingStatus?.let { ts ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(ts.state.label, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = trainingStateColor(ts.state))
+                Spacer(Modifier.width(6.dp))
+                InfoButton(Help.TRAINING_STATUS)
+            }
+            Text(ts.reason, style = MaterialTheme.typography.bodyMedium)
+            Text(ts.state.advice, style = MaterialTheme.typography.bodySmall, color = HcColors.Muted)
+            ts.factors.forEach { (name, value) ->
+                Row(Modifier.fillMaxWidth()) {
+                    Text(name, style = MaterialTheme.typography.bodySmall, color = HcColors.Muted, modifier = Modifier.weight(0.35f))
+                    Text(value, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(0.65f))
+                }
+            }
+        }
+        summary.strengthFitness?.let { f ->
+            FitnessTile(f, "palestra", HcColors.Accent2, Help.FITNESS_STRENGTH, Modifier.fillMaxWidth())
+            f.components.forEach { c -> Text("${c.name} ${c.score}: ${c.detail}", style = MaterialTheme.typography.bodySmall, color = HcColors.Muted) }
+        }
+    }
+}
+
+/** Colori degli stati come in Garmin Connect. */
+private fun trainingStateColor(s: TrainingState): Color = when (s) {
+    TrainingState.PEAKING -> Color(0xFF9B6BFF)
+    TrainingState.PRODUCTIVE -> Color(0xFF3CC46B)
+    TrainingState.MAINTAINING -> Color(0xFFF2C744)
+    TrainingState.RECOVERY -> Color(0xFF3D8BFF)
+    TrainingState.UNPRODUCTIVE -> Color(0xFFE67E22)
+    TrainingState.STRAINED -> Color(0xFFD63AC4)
+    TrainingState.DETRAINING -> Color(0xFF9AA0A6)
+    TrainingState.OVERREACHING -> Color(0xFFFF6B5E)
+}
+
+/** Punteggio 0-100 con l'andamento a 4 settimane sotto ("+5 in 4 sett."). */
+@Composable
+private fun FitnessTile(f: FitnessScore, label: String, color: Color, help: HelpText, modifier: Modifier) {
+    val trend = f.trend?.let { t -> (if (t > 0) "▲ +$t" else if (t < 0) "▼ $t" else "= 0") + " in 4 sett." }
+    StatTile("${f.score}", label, modifier, valueColor = color, sub = trend, help = help)
+}
+
 /** Carico totale sport aerobici + palestra: fatica (7 gg), forma (42 gg), freschezza = forma − fatica. */
 @Composable
 private fun LoadCard(summary: Summary) {
@@ -204,6 +256,7 @@ private fun LoadCard(summary: Summary) {
                     else -> HcColors.Text
                 },
             )
+            StatTile("${today.muscleAtl.roundToInt()}", "fatica musc.", Modifier.weight(1f), valueColor = HcColors.Accent2, help = Help.MUSCLE_ATL)
         }
         Text(
             "Settimana: ${summary.weeklyTotalLoad} di carico (aerobico ${summary.weeklyLoad}, forza ${summary.weeklyStrengthLoad}). " +
@@ -425,8 +478,10 @@ private fun ActivityRow(a: ActivityItem) {
         a.load?.let { add(loadText(a, it)) }
         (a.normalizedW?.let { "NP $it W" } ?: a.avgW?.let { "$it W medi" })?.let { add(it) }
         a.avgHr?.let { add("FC $it") }
+        a.sessionRpe?.let { add((if (a.rpeEstimated) "RPE ≈" else "RPE ") + "%.1f".format(Locale.ITALIAN, it).removeSuffix(",0")) }
+        a.sets?.let { add("$it serie") }
     }.joinToString(" · ")
-    ActivityLine(icon, color, a.title, metrics, a.source.short())
+    ActivityLine(icon, color, if (a.possibleWarmup) "${a.title} (riscaldamento?)" else a.title, metrics, a.source.short())
 }
 
 /** "carico 63 (potenza)", "carico ≈40 (RPE)": si vede sempre da dove arriva il numero. */

@@ -1,5 +1,7 @@
 package it.andreaferra.hybridcoach.hevy
 
+import it.andreaferra.hybridcoach.summary.CoachConfig
+import it.andreaferra.hybridcoach.summary.estimated1Rm
 import java.time.Duration
 import java.time.Instant
 import java.time.OffsetDateTime
@@ -50,6 +52,29 @@ fun HevyExercise.summaryLine(): String {
 /** RPE medio delle serie allenanti che lo hanno; null se nessuna serie ha l'RPE (in Hevy è facoltativo). */
 fun HevyWorkout.averageRpe(): Int? =
     exercises.flatMap { it.workingSets() }.mapNotNull { it.rpe }.takeIf { it.isNotEmpty() }?.average()?.roundToInt()?.coerceIn(1, 10)
+
+/** Numero di serie allenanti (senza riscaldamento) dell'allenamento. */
+fun HevyWorkout.workingSetCount(): Int = exercises.sumOf { it.sets.count { s -> s.type != "warmup" } }
+
+/** Volume: somma di kg × ripetizioni delle serie allenanti con peso; null se nessuna serie ha peso e ripetizioni. */
+fun HevyWorkout.volumeKg(): Double? =
+    exercises.flatMap { e -> e.sets.filter { it.type != "warmup" } }
+        .mapNotNull { s -> if ((s.weightKg ?: 0.0) > 0 && (s.reps ?: 0.0) > 0) s.weightKg!! * s.reps!! else null }
+        .takeIf { it.isNotEmpty() }?.sum()
+
+/**
+ * Miglior 1RM stimato (Epley) di ogni esercizio dell'allenamento, dalle serie allenanti con peso e
+ * al massimo 12 ripetizioni: coppie (nome esercizio, kg).
+ */
+fun HevyWorkout.best1Rms(): List<Pair<String, Double>> = exercises.mapNotNull { e ->
+    e.sets.filter { it.type != "warmup" }
+        .mapNotNull { s ->
+            val kg = s.weightKg ?: return@mapNotNull null
+            val reps = s.reps?.roundToInt() ?: return@mapNotNull null
+            if (kg > 0 && reps in 1..CoachConfig.Fitness.MAX_REPS_FOR_1RM) estimated1Rm(kg, reps) else null
+        }
+        .maxOrNull()?.let { e.title.trim() to it }
+}
 
 /** "100" invece di "100.0", "82,5" con la virgola come in italiano. */
 private fun kg(v: Double): String =

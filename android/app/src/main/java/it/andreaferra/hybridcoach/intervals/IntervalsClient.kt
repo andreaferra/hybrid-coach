@@ -32,6 +32,8 @@ data class IntervalsActivity(
     @SerialName("icu_weighted_avg_watts") val normalizedWatts: Int? = null,
     @SerialName("average_heartrate") val avgHr: Int? = null,
     @SerialName("icu_intensity") val intensity: Double? = null,
+    /** Fatica percepita 1-10 segnata dall'utente su Intervals/Garmin (può mancare). */
+    @SerialName("icu_rpe") val rpe: Int? = null,
     /** FTP e FC dell'atleta al momento dell'attività, come impostate su Intervals (possono mancare). */
     @SerialName("icu_ftp") val ftp: Int? = null,
     @SerialName("athlete_max_hr") val athleteMaxHr: Int? = null,
@@ -72,7 +74,12 @@ data class IntervalsWellness(
     /** HRV rMSSD notturno, in ms. */
     val hrv: Double? = null,
     val sleepSecs: Int? = null,
+    /** Punteggio del sonno dell'orologio (Garmin, 0-100). */
     val sleepScore: Double? = null,
+    /** VO2max dell'orologio (Garmin), ml/kg/min. */
+    val vo2max: Double? = null,
+    /** Prontezza scritta nel benessere Intervals (da Garmin o a mano): solo per confronto, se c'è. */
+    val readiness: Double? = null,
     /** Peso in kg (da Garmin o inserito su Intervals). */
     val weight: Double? = null,
 )
