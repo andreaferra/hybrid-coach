@@ -319,7 +319,7 @@ object Help {
             "contro le 4 prima. Poi stato HRV (media 7 giorni contro la tua " +
             "norma di 60 giorni), carico acuto (somma 7 giorni; fatica/forma sotto 0,8 basso, fino a 1,3 ottimale, oltre 1,5 " +
             "molto alto) e Load Focus (come si divide il carico aerobico delle ultime 4 settimane: range ottimali aerobico basso " +
-            "55-75%, alto 20-35%, anaerobico 5-15%).\n\n" +
+            "25-55%, alto 45-75%, anaerobico 3-30%, come Garmin).\n\n" +
             "Stato, nell'ordine: HRV bassa o sbilanciata → Sbilanciato; carico molto alto → Overreaching; forma calata di un quarto " +
             "con carico basso → Detraining; carico basso → Recupero; carico in calo dopo aver costruito la forma → Picco; " +
             "poi dal VO2max: in aumento → Produttivo, in calo → Improduttivo, stabile → Mantenimento. " +
@@ -421,9 +421,11 @@ object Help {
             "• Strain target (arco bianco sull'anello): quanto sforzo fare oggi. Dipende dalla recovery (verde = da 1 a 1,5 volte " +
             "il tuo carico medio giornaliero, giallo 0,5-1, rosso 0-0,5) e dalla tua forma.\n" +
             "• Bisogno di sonno: il tuo bisogno di base (Profilo atleta) + 4 minuti per ogni punto di strain oltre 10 + metà " +
-            "del sonno che ti è mancato nelle ultime 3 notti (al massimo 90 minuti). L'ora per andare a letto usa l'ora " +
+            "del sonno che ti è mancato nelle ultime 3 notti (al massimo 90 minuti) − i sonnellini di oggi. L'ora per andare a letto usa l'ora " +
             "del risveglio di stamattina e 15 minuti per addormentarsi.\n" +
-            "• Prestazione del sonno: ore dormite diviso bisogno (massimo 100%).\n\n" +
+            "• Prestazione del sonno: ore dormite nella notte diviso bisogno (massimo 100%).\n" +
+            "• Sonnellino: sonno che inizia dalle 10 e finisce prima delle 20, lungo meno di 3 ore. Non allunga la notte " +
+            "(punteggio del sonno, prontezza), ma riduce per intero il bisogno della notte dopo.\n\n" +
             "Nel grafico: barre blu = strain del giorno, pallini = recovery del mattino."
     )
     val ZONE_TARGETS = HelpText(
@@ -432,7 +434,7 @@ object Help {
             "ultime 4 settimane (finestra mobile, non riparte il lunedì).\n\n" +
             "1. Carico consigliato in 4 settimane = la tua forma aerobica (CTL) × 28, da 1 volta (mantieni) a 1,2 volte " +
             "(migliori senza strappi): più sei allenato, più alto l'obiettivo.\n" +
-            "2. Range di ogni zona = quel carico × la quota ottimale: aerobica bassa 55-75%, alta 20-35%, anaerobica 5-15%.\n" +
+            "2. Range di ogni zona = quel carico × la quota ottimale: aerobica bassa 25-55%, alta 45-75%, anaerobica 3-30% (come Garmin: l'aerobico alto è la parte più grande).\n" +
             "3. Il carico di ogni attività si divide tra le zone in base al tempo in zona e all'intensità " +
             "(un minuto sopra soglia carica più di uno di fondo).\n\n" +
             "Nella barra la parte chiara tra le due tacche è il range, quella piena il carico fatto. " +

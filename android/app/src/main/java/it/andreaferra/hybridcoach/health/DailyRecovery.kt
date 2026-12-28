@@ -12,6 +12,7 @@ data class DailyRecovery(
     val date: LocalDate,
     val hrvMs: Double?,
     val restingHr: Long?,
+    /** Sonno della notte (sonnellini esclusi). */
     val sleepHours: Double?,
     /** Minuti per fase del sonno della notte (profondo, leggero, REM, sveglio). */
     val sleepStages: StageMinutes? = null,
@@ -21,4 +22,6 @@ data class DailyRecovery(
     val deviceReadiness: Int? = null,
     /** VO2max dell'orologio (Garmin via Intervals). */
     val vo2max: Double? = null,
+    /** Ore dormite nei sonnellini del giorno (dalle 10 alle 20, meno di 3 ore: vedi isNap). */
+    val napHours: Double? = null,
 )

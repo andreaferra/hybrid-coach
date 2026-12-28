@@ -215,6 +215,7 @@ class SummaryRepository(
                 deviceSleepScore = w?.sleepScore?.takeIf { it > 0 },
                 deviceReadiness = w?.readiness?.takeIf { it > 0 }?.roundToInt(),
                 vo2max = w?.vo2max?.takeIf { it > 0 },
+                napHours = hc?.napHours,
             )
         }
         val recoveryAllByDay = recoveryAll.associateBy { it.date }
@@ -377,6 +378,7 @@ class SummaryRepository(
             ctl = loadToday?.ctl ?: 0.0,
             loadByDay = { loadByDay[it]?.load ?: 0.0 },
             sleepHByDay = { recoveryAllByDay[it]?.sleepHours },
+            napHByDay = { recoveryAllByDay[it]?.napHours },
             hrvByDay = { hrvByDay[it] },
             rhrByDay = { recoveryAllByDay[it]?.restingHr?.toDouble() },
             wakeMin = wakeMin,

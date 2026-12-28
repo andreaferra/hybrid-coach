@@ -116,6 +116,7 @@ private fun needDetail(n: SleepNeed): String {
     val extra = listOfNotNull(
         n.strainMin.takeIf { it > 0 }?.let { "sforzo +$it min" },
         n.debtMin.takeIf { it > 0 }?.let { "debito +$it min" },
+        n.napMin.takeIf { it > 0 }?.let { "sonnellino −$it min" },
     )
     return if (extra.isEmpty()) "" else " (base ${formatDuration(n.baseMin * 60)}, ${extra.joinToString(", ")})"
 }
