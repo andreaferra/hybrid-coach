@@ -29,12 +29,12 @@ class ZoneTargetsTest {
     @Test
     fun `range dalle 4 settimane e dalla forma - CTL 50`() {
         val t = zoneTargets(emptyList(), today, 50.0)!!
-        // 4 settimane: 1400-1680 punti; bassa 55-75%, alta 20-35%, anaerobica 5-15%
+        // 4 settimane: 1400-1680 punti; bassa 25-55%, alta 45-75%, anaerobica 3-30%
         assertEquals(1400, t.totalMin)
         assertEquals(1680, t.totalMax)
-        assertEquals(listOf(770 to 1260, 280 to 588, 70 to 252), t.bands.map { it.minLoad to it.maxLoad })
-        // Mancano 280 punti di alta = 3 h 30 min a 80 punti all'ora
-        assertEquals(280 * 3600 / 80, t.bands[1].missingSec)
+        assertEquals(listOf(350 to 924, 630 to 1260, 42 to 504), t.bands.map { it.minLoad to it.maxLoad })
+        // Mancano 630 punti di alta = 7 h 52 min a 80 punti all'ora
+        assertEquals(630 * 3600 / 80, t.bands[1].missingSec)
     }
 
     @Test
@@ -61,8 +61,8 @@ class ZoneTargetsTest {
 
     @Test
     fun `tutto nel range, eccesso di anaerobica, palestra esclusa`() {
-        // CTL 20: totale 560-672; bassa 308-504, alta 112-235, anaerobica 28-101
-        val ok = listOf(ride(1, 400, IntensitySplit(2880, 0, 0)), ride(3, 160, IntensitySplit(0, 3600, 0)), ride(5, 50, IntensitySplit(0, 0, 600)))
+        // CTL 20: totale 560-672; bassa 140-370, alta 252-504, anaerobica 17-202
+        val ok = listOf(ride(1, 300, IntensitySplit(2880, 0, 0)), ride(3, 350, IntensitySplit(0, 3600, 0)), ride(5, 50, IntensitySplit(0, 0, 600)))
         val t = zoneTargets(ok + ride(2, 500, null, ActivityKind.STRENGTH), today, 20.0)!!
         assertTrue(t.bands.all { it.reached })
         assertEquals("Allenamento equilibrato: tutte e tre le zone nel range.", t.message)

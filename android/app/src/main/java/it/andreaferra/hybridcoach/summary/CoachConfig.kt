@@ -168,11 +168,17 @@ object CoachConfig {
         const val VO2_EST_MIN_RIDES = 2
         /** La stima è più rumorosa del valore Garmin: serve una variazione maggiore per dire aumento/calo. */
         const val VO2_EST_CHANGE = 1.5
-        /** Load Focus: ultime 4 settimane; quota del carico aerobico per fascia, range ottimali. */
+        /**
+         * Load Focus: ultime 4 settimane; quota del carico aerobico per fascia, range ottimali.
+         * Tarati sul Load Focus di Garmin di Andrea (1-28/12/2026: bassa 356 in range 153-419, alta 246 in range
+         * 324-597, anaerobica 73 in range ~0-266, totale 675): per Garmin l'aerobico alto è la quota più grande,
+         * non la più piccola. In quote del carico: bassa 25-55%, alta 45-75%, anaerobica 3-30%
+         * (con le quote di prima, 55-75 / 20-35 / 5-15, l'app diceva "tutto ok" mentre Garmin "manca aerobico alto").
+         */
         const val FOCUS_DAYS = 28L
-        val FOCUS_LOW_RANGE = 0.55..0.75
-        val FOCUS_HIGH_RANGE = 0.20..0.35
-        val FOCUS_ANAEROBIC_RANGE = 0.05..0.15
+        val FOCUS_LOW_RANGE = 0.25..0.55
+        val FOCUS_HIGH_RANGE = 0.45..0.75
+        val FOCUS_ANAEROBIC_RANGE = 0.03..0.30
     }
 
     /**

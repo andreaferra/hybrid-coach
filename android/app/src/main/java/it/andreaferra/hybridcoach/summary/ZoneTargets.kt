@@ -10,7 +10,7 @@ import kotlin.math.roundToInt
  *
  * 1. Carico consigliato in 4 settimane = forma aerobica (CTL) × 28 × [1,0 – 1,2]
  *    (1,0 mantiene la forma, 1,2 la fa crescere senza strappi). Più sei allenato, più alto l'obiettivo, come Garmin.
- * 2. Range di ogni fascia = quel carico × la sua quota ottimale (bassa 55-75%, alta 20-35%, anaerobica 5-15%).
+ * 2. Range di ogni fascia = quel carico × la sua quota ottimale (bassa 25-55%, alta 45-75%, anaerobica 3-30%, tarate su Garmin).
  * 3. Il carico fatto in ogni fascia viene da [bandLoads] (tempo in zona × intensità); quanto manca si traduce
  *    anche in tempo con il carico per ora della fascia (50 / 80 / 120 punti all'ora).
  * Funzioni pure: testate in ZoneTargetsTest. Costanti in CoachConfig.ZoneTargets.

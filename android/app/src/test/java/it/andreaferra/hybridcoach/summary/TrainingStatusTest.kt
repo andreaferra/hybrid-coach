@@ -78,8 +78,8 @@ class TrainingStatusTest {
 
     @Test
     fun `load focus - bilanciato, senza zone tutto basso, fuori finestra escluso`() {
-        // 75/20/5 del tempo = 63/27/10 del carico
-        val balanced = loadFocus(listOf(ride(1, 100, IntensitySplit(2700, 720, 180))), today)!!
+        // 50/42/8 del tempo = 37/49/15 del carico: dentro i range di Garmin (25-55 / 45-75 / 3-30)
+        val balanced = loadFocus(listOf(ride(1, 100, IntensitySplit(1800, 1500, 300))), today)!!
         assertEquals("Bilanciato", balanced.message)
         val noZones = loadFocus(listOf(ride(1, 50, null), ride(40, 500, IntensitySplit(0, 3600, 0))), today)!!
         assertEquals(1.0, noZones.low, 0.0)
