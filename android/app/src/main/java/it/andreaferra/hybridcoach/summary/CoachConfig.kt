@@ -22,8 +22,9 @@ object CoachConfig {
      *   7 = HRV da una sola fonte; VO2max Garmin "ultimo valore noto" e trend stimato da FC e potenza
      *   8 = prontezza "100 meno penalità" tarata su Garmin, tempo di recupero, baseline HRV di 180 giorni
      *   9 = ritaratura con un giorno a HRV bilanciata: sonno meno severo, HRV bassa più pesante, DS settimanale
+     *  10 = Load Focus pesato per intensità (un minuto sopra soglia carica più di uno di fondo) e obiettivi per fascia
      */
-    const val FORMULA_VERSION = 9
+    const val FORMULA_VERSION = 10
 
     /** Export per AI: vedi ExportFormatter.kt. */
     object Export {
@@ -171,6 +172,25 @@ object CoachConfig {
         val FOCUS_LOW_RANGE = 0.55..0.75
         val FOCUS_HIGH_RANGE = 0.20..0.35
         val FOCUS_ANAEROBIC_RANGE = 0.05..0.15
+    }
+
+    /**
+     * Obiettivi per fascia (ZoneTargets.kt). Carico per ora di ogni fascia sulla scala tipo TSS (100 × IF² all'ora):
+     * fondo IF ~0,7 → 50; medio/soglia IF ~0,9 → 80; sopra soglia (ripetute, IF ~1,1) → 120.
+     * Servono a dividere il carico di un'attività tra le fasce (Load Focus) e a tradurre un carico in ore.
+     */
+    object ZoneTargets {
+        const val LOAD_PER_HOUR_LOW = 50.0
+        const val LOAD_PER_HOUR_HIGH = 80.0
+        const val LOAD_PER_HOUR_ANAEROBIC = 120.0
+        /**
+         * Carico aerobico settimanale consigliato = forma aerobica (CTL) × 7 × questo intervallo:
+         * 1,0 mantiene la forma, 1,2 la fa crescere di ~3-4 punti al mese senza strappi (ATL/CTL ≈ 1,2).
+         */
+        const val WEEK_LOAD_MIN_FACTOR = 1.0
+        const val WEEK_LOAD_MAX_FACTOR = 1.2
+        /** Sotto questa forma aerobica (CTL) non ci sono abbastanza dati per proporre obiettivi. */
+        const val MIN_CTL = 10.0
     }
 
     /** Prontezza: vedi Readiness.kt. Pesi dei componenti (si ridistribuiscono se manca un dato). */

@@ -408,6 +408,20 @@ object Help {
             "Per un amatore di solito la maggior parte del tempo (circa tre quarti) sta in aerobica bassa; " +
             "troppo tempo in alta può voler dire uscite \"sempre a metà\"."
     )
+    val ZONE_TARGETS = HelpText(
+        "Obiettivi per zona",
+        "Dice se questa settimana (da lunedì) stai allenando abbastanza ognuna delle tre zone, o se te ne manca qualcuna.\n\n" +
+            "1. Carico consigliato della settimana = la tua forma aerobica (CTL) × 7, da 1 volta (mantieni) a 1,2 volte " +
+            "(migliori senza strappi): più sei allenato, più alto l'obiettivo.\n" +
+            "2. Diviso tra le zone con le quote ottimali (come il Load Focus di Garmin): aerobica bassa 55-75%, " +
+            "alta 20-35%, anaerobica 5-15% del carico.\n" +
+            "3. Tradotto in tempo: un'ora in aerobica bassa vale circa 50 punti di carico, in alta 80, in anaerobica 120.\n\n" +
+            "Nella barra la parte chiara è il range consigliato (tra le due tacche), quella piena il tempo fatto. " +
+            "\"Raggiunto\" = sei almeno al minimo; \"Oltre\" (alta e anaerobica) = più del massimo, meglio fermarsi fino a lunedì.\n\n" +
+            "\"4 sett.\" è la quota del carico delle ultime 4 settimane in quella zona: in arancione se è fuori dal range, " +
+            "cioè il tuo allenamento manca (o eccede) di quella zona da un po'. Gli obiettivi compaiono quando la forma " +
+            "aerobica è almeno 10."
+    )
     val SLEEP_STAGES = HelpText(
         "Fasi del sonno",
         "Il grafico mostra come si sono alternate le fasi durante la notte, come registrate dall'orologio:\n\n" +

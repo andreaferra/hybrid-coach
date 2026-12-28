@@ -196,6 +196,21 @@ fun exportMarkdown(summary: Summary, goal: String, generatedOn: LocalDate, quest
         appendLine()
     }
 
+    summary.zoneTargets?.let { t ->
+        appendLine("## Obiettivi per zona (settimana in corso)")
+        appendLine("Carico aerobico consigliato ${t.weekLoadMin}-${t.weekLoadMax} (forma aerobica ${t.ctl} × 7 × 1,0-1,2), fatto ${t.weekLoad}; restano ${t.daysLeft} giorni.")
+        appendLine()
+        appendLine("| Zona | Fatto da lunedì | Consigliato | Quota carico 4 sett. | Range ottimale |")
+        appendLine("|---|---|---|---|---|")
+        t.bands.forEach { b ->
+            appendLine("| ${b.band.label} | ${formatDuration(b.weekSec)} | ${formatDuration(b.weekMinSec)}-${formatDuration(b.weekMaxSec)} | " +
+                "${(b.share4w * 100).roundToInt()}% | ${(b.shareRange.start * 100).roundToInt()}-${(b.shareRange.end * 100).roundToInt()}% |")
+        }
+        appendLine()
+        appendLine(t.message)
+        appendLine()
+    }
+
     if (summary.zoneWeeks.any { it.split.totalSec > 0 }) {
         appendLine("## Zone di allenamento (sport aerobici, minuti per settimana)")
         appendLine("Aerobica bassa = zone 1-2, aerobica alta = zone 3-4, anaerobica = zona 5 e oltre.")

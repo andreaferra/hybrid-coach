@@ -352,6 +352,7 @@ class SummaryRepository(
                 vo2Estimated = true
             }
         }
+        val focus = loadFocus(activitiesWithLoad, today)
         val status = loadToday?.let { lt ->
             trainingStatus(
                 hrv = hrvStatus(hrvWindow(today)),
@@ -359,7 +360,7 @@ class SummaryRepository(
                 acute7 = loadAll.takeLast(7).sumOf { it.load },
                 vo2Today = vo2Today,
                 vo2Trend = vo2Trend,
-                focus = loadFocus(activitiesWithLoad, today),
+                focus = focus,
                 vo2Estimated = vo2Estimated,
                 vo2Date = garminVo2?.first?.takeIf { it.isBefore(today.minusDays(6)) },
                 vo2ValueEstimated = garminVo2 == null && vo2Today != null,
@@ -397,6 +398,7 @@ class SummaryRepository(
             rhrBaseline = restingHrStatus(todayWindow.map { recoveryAllByDay[it]?.restingHr?.toDouble() })?.let(::rhrBaselineInfo),
             trainingStatus = status,
             strengthFitness = strengthLevel,
+            zoneTargets = loadToday?.let { zoneTargets(activitiesWithLoad, today, it.enduranceCtl, focus) },
         )
     }
 

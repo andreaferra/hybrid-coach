@@ -69,16 +69,17 @@ class TrainingStatusTest {
 
     @Test
     fun `load focus - mancanza di aerobico alto come Garmin`() {
-        // Solo uscite tranquille: 95% basso, 5% alto
+        // Solo uscite tranquille: 95% del tempo basso, 5% alto → carico 92% basso (il minuto alto pesa 80/50)
         val f = loadFocus(listOf(ride(2, 60, IntensitySplit(3420, 180, 0)), ride(9, 60, IntensitySplit(3420, 180, 0))), today)!!
-        assertEquals(0.95, f.low, 0.001)
+        assertEquals(0.922, f.low, 0.001)
         assertEquals("Mancanza di aerobico alto", f.message)
         assertEquals(120, f.totalLoad)
     }
 
     @Test
     fun `load focus - bilanciato, senza zone tutto basso, fuori finestra escluso`() {
-        val balanced = loadFocus(listOf(ride(1, 100, IntensitySplit(2340, 1080, 180))), today)!! // 65/30/5
+        // 75/20/5 del tempo = 63/27/10 del carico
+        val balanced = loadFocus(listOf(ride(1, 100, IntensitySplit(2700, 720, 180))), today)!!
         assertEquals("Bilanciato", balanced.message)
         val noZones = loadFocus(listOf(ride(1, 50, null), ride(40, 500, IntensitySplit(0, 3600, 0))), today)!!
         assertEquals(1.0, noZones.low, 0.0)
