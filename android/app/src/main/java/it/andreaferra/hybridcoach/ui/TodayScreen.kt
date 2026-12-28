@@ -140,6 +140,7 @@ fun TodayScreen(vm: TodayViewModel, exportVm: ExportViewModel) {
             is SummaryState.Error -> item { HcCard { Text(s.message, color = MaterialTheme.colorScheme.error) } }
             is SummaryState.Ready -> {
                 s.summary.readiness?.let { r -> item { ReadinessCard(r, s.summary.readinessHistory, s.summary.days.maxByOrNull { it.date }?.recovery?.deviceReadiness) } }
+                s.summary.whoop?.let { w -> item { WhoopCard(w) } }
                 if (s.summary.trainingStatus != null || s.summary.strengthFitness != null) item { FitnessCard(s.summary) }
                 item { WeekCard(s.summary) }
                 if (s.summary.load.isNotEmpty()) item { LoadCard(s.summary) }

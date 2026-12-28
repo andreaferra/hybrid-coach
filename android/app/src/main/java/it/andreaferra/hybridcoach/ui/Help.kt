@@ -408,6 +408,24 @@ object Help {
             "Per un amatore di solito la maggior parte del tempo (circa tre quarti) sta in aerobica bassa; " +
             "troppo tempo in alta può voler dire uscite \"sempre a metà\"."
     )
+    val WHOOP = HelpText(
+        "Recovery e strain (stile WHOOP)",
+        "Gli stessi concetti di WHOOP calcolati con i dati dell'app (le formule di WHOOP non sono pubbliche: " +
+            "si riproduce il comportamento, i valori non coincidono con quelli di un WHOOP).\n\n" +
+            "• Recovery % (verde 67-99, giallo 34-66, rosso 1-33): soprattutto l'HRV di stanotte rispetto alla tua media " +
+            "di 30 giorni, poi la FC a riposo e la prestazione del sonno. Con tutto nella media è intorno al 60%. " +
+            "È diversa dalla prontezza stile Garmin, che guarda anche il carico e la media dell'HRV di 7 giorni.\n" +
+            "• Strain 0-21: lo sforzo di oggi (sport aerobici e palestra) su scala logaritmica: più sale, più è difficile " +
+            "aumentarlo. 1 h di fondo ≈ 11, 2 h ≈ 15, un'uscita lunga e dura 18+. Leggero 0-9, moderato 10-13, alto 14-17, " +
+            "massimale 18-21. Conta solo gli allenamenti, non il resto della giornata.\n" +
+            "• Strain target (arco bianco sull'anello): quanto sforzo fare oggi. Dipende dalla recovery (verde = da 1 a 1,5 volte " +
+            "il tuo carico medio giornaliero, giallo 0,5-1, rosso 0-0,5) e dalla tua forma.\n" +
+            "• Bisogno di sonno: il tuo bisogno di base (Profilo atleta) + 4 minuti per ogni punto di strain oltre 10 + metà " +
+            "del sonno che ti è mancato nelle ultime 3 notti (al massimo 90 minuti). L'ora per andare a letto usa l'ora " +
+            "del risveglio di stamattina e 15 minuti per addormentarsi.\n" +
+            "• Prestazione del sonno: ore dormite diviso bisogno (massimo 100%).\n\n" +
+            "Nel grafico: barre blu = strain del giorno, pallini = recovery del mattino."
+    )
     val ZONE_TARGETS = HelpText(
         "Obiettivi per zona",
         "Come il Load Focus di Garmin: dice se al tuo allenamento manca una zona, guardando il carico delle " +
