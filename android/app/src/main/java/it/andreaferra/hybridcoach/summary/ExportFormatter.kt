@@ -197,14 +197,18 @@ fun exportMarkdown(summary: Summary, goal: String, generatedOn: LocalDate, quest
     }
 
     summary.zoneTargets?.let { t ->
-        appendLine("## Obiettivi per zona (settimana in corso)")
-        appendLine("Carico aerobico consigliato ${t.weekLoadMin}-${t.weekLoadMax} (forma aerobica ${t.ctl} × 7 × 1,0-1,2), fatto ${t.weekLoad}; restano ${t.daysLeft} giorni.")
+        appendLine("## Obiettivi per zona (Load Focus, ultime 4 settimane)")
+        appendLine("Carico aerobico consigliato ${t.totalMin}-${t.totalMax} (forma aerobica ${t.ctl} × 28 × 1,0-1,2), fatto ${t.total}.")
         appendLine()
-        appendLine("| Zona | Fatto da lunedì | Consigliato | Quota carico 4 sett. | Range ottimale |")
-        appendLine("|---|---|---|---|---|")
+        appendLine("| Zona | Carico 4 sett. | Range ottimale | Stato |")
+        appendLine("|---|---|---|---|")
         t.bands.forEach { b ->
-            appendLine("| ${b.band.label} | ${formatDuration(b.weekSec)} | ${formatDuration(b.weekMinSec)}-${formatDuration(b.weekMaxSec)} | " +
-                "${(b.share4w * 100).roundToInt()}% | ${(b.shareRange.start * 100).roundToInt()}-${(b.shareRange.end * 100).roundToInt()}% |")
+            val state = when {
+                b.reached -> "ok"
+                b.missingLoad > 0 -> "manca ${b.missingLoad} (≈ ${formatDuration(b.missingSec)})"
+                else -> "in eccesso"
+            }
+            appendLine("| ${b.band.label} | ${b.load} | ${b.minLoad}-${b.maxLoad} | $state |")
         }
         appendLine()
         appendLine(t.message)

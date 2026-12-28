@@ -64,7 +64,7 @@ data class Summary(
     /** Stato dell'allenamento aerobico come Garmin (TrainingStatus.kt) e livello di forma della palestra (Fitness.kt). */
     val trainingStatus: TrainingStatus? = null,
     val strengthFitness: FitnessScore? = null,
-    /** Quanto allenarsi questa settimana in ogni fascia di intensità (ZoneTargets.kt). */
+    /** Carico delle ultime 4 settimane per fascia di intensità contro il range ottimale (ZoneTargets.kt). */
     val zoneTargets: ZoneTargets? = null,
 )
 

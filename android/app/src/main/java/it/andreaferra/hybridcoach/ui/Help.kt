@@ -410,17 +410,17 @@ object Help {
     )
     val ZONE_TARGETS = HelpText(
         "Obiettivi per zona",
-        "Dice se questa settimana (da lunedì) stai allenando abbastanza ognuna delle tre zone, o se te ne manca qualcuna.\n\n" +
-            "1. Carico consigliato della settimana = la tua forma aerobica (CTL) × 7, da 1 volta (mantieni) a 1,2 volte " +
+        "Come il Load Focus di Garmin: dice se al tuo allenamento manca una zona, guardando il carico delle " +
+            "ultime 4 settimane (finestra mobile, non riparte il lunedì).\n\n" +
+            "1. Carico consigliato in 4 settimane = la tua forma aerobica (CTL) × 28, da 1 volta (mantieni) a 1,2 volte " +
             "(migliori senza strappi): più sei allenato, più alto l'obiettivo.\n" +
-            "2. Diviso tra le zone con le quote ottimali (come il Load Focus di Garmin): aerobica bassa 55-75%, " +
-            "alta 20-35%, anaerobica 5-15% del carico.\n" +
-            "3. Tradotto in tempo: un'ora in aerobica bassa vale circa 50 punti di carico, in alta 80, in anaerobica 120.\n\n" +
-            "Nella barra la parte chiara è il range consigliato (tra le due tacche), quella piena il tempo fatto. " +
-            "\"Raggiunto\" = sei almeno al minimo; \"Oltre\" (alta e anaerobica) = più del massimo, meglio fermarsi fino a lunedì.\n\n" +
-            "\"4 sett.\" è la quota del carico delle ultime 4 settimane in quella zona: in arancione se è fuori dal range, " +
-            "cioè il tuo allenamento manca (o eccede) di quella zona da un po'. Gli obiettivi compaiono quando la forma " +
-            "aerobica è almeno 10."
+            "2. Range di ogni zona = quel carico × la quota ottimale: aerobica bassa 55-75%, alta 20-35%, anaerobica 5-15%.\n" +
+            "3. Il carico di ogni attività si divide tra le zone in base al tempo in zona e all'intensità " +
+            "(un minuto sopra soglia carica più di uno di fondo).\n\n" +
+            "Nella barra la parte chiara tra le due tacche è il range, quella piena il carico fatto. " +
+            "\"Manca ≈ 1 h\" è il tempo indicativo in quella zona per rientrare nel range (un'ora vale circa 50 punti " +
+            "in aerobica bassa, 80 in alta, 120 in anaerobica). \"In eccesso\" vale per alta e anaerobica: " +
+            "fondo in più non è un problema. Gli obiettivi compaiono quando la forma aerobica è almeno 10."
     )
     val SLEEP_STAGES = HelpText(
         "Fasi del sonno",

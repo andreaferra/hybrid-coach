@@ -33,7 +33,6 @@ import it.andreaferra.hybridcoach.summary.ZoneBand
 import it.andreaferra.hybridcoach.summary.ZoneTargets
 import it.andreaferra.hybridcoach.summary.formatDuration
 import java.time.format.DateTimeFormatter
-import kotlin.math.roundToInt
 
 // Colori delle tre fasce, uguali in tutti i grafici
 val ZoneLow = Color(0xFF4DD0E1)
@@ -47,32 +46,29 @@ fun ZoneBand.color() = when (this) {
     ZoneBand.ANAEROBIC -> ZoneAnaerobic
 }
 
-/** Stato di una fascia rispetto all'obiettivo della settimana: testo breve e colore. */
+/** Stato di una fascia rispetto al range delle ultime 4 settimane: testo breve e colore. */
 private fun BandTarget.status(): Pair<String, Color> = when {
-    over && band != ZoneBand.LOW -> "Oltre" to HcColors.Warning
-    missingSec < 5 * 60 -> "Raggiunto ✓" to TargetOk
-    else -> "Manca ${formatDuration(missingSec)}" to HcColors.Muted
+    reached -> "Nel range ✓" to TargetOk
+    missingLoad > 0 -> "Manca ≈ ${formatDuration(missingSec)}" to HcColors.Muted
+    else -> "In eccesso" to HcColors.Warning
 }
 
 /**
- * Obiettivi della settimana per fascia: per ognuna il tempo fatto da lunedì contro il range consigliato
- * (barra con la zona obiettivo evidenziata) e l'equilibrio delle ultime 4 settimane.
+ * Obiettivi per zona come il Load Focus di Garmin: per ogni fascia il carico delle ultime 4 settimane
+ * (finestra mobile) contro il range ottimale, con la zona del range evidenziata nella barra.
  */
 @Composable
 fun ZoneTargetsCard(t: ZoneTargets) {
-    val reached = t.bands.count { it.missingSec < 5 * 60 && !(it.over && it.band != ZoneBand.LOW) }
+    val reached = t.bands.count { it.reached }
     HcCard(title = "Obiettivi per zona", icon = Icons.Outlined.Flag, help = Help.ZONE_TARGETS) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    "$reached su 3 zone a obiettivo",
+                    "$reached su 3 zone nel range",
                     style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
                     color = if (reached == 3) TargetOk else HcColors.Text,
                 )
-                Text(
-                    "Questa settimana · " + if (t.daysLeft == 1) "ultimo giorno" else "restano ${t.daysLeft} giorni",
-                    style = MaterialTheme.typography.labelMedium, color = HcColors.Muted,
-                )
+                Text("Carico delle ultime 4 settimane", style = MaterialTheme.typography.labelMedium, color = HcColors.Muted)
             }
             ReachedDots(t.bands)
         }
@@ -83,19 +79,18 @@ fun ZoneTargetsCard(t: ZoneTargets) {
             modifier = Modifier.fillMaxWidth().background(HcColors.Tile, RoundedCornerShape(12.dp)).padding(12.dp),
         )
         Text(
-            "Carico aerobico: ${t.weekLoad} di ${t.weekLoadMin}-${t.weekLoadMax} consigliati (forma aerobica ${t.ctl})",
+            "Carico aerobico 4 settimane: ${t.total} (consigliato ${t.totalMin}-${t.totalMax} con forma aerobica ${t.ctl})",
             style = MaterialTheme.typography.labelSmall, color = HcColors.Muted,
         )
     }
 }
 
-/** Tre pallini: pieni per le zone a obiettivo. */
+/** Tre pallini: pieni per le zone nel range. */
 @Composable
 private fun ReachedDots(bands: List<BandTarget>) {
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         bands.forEach { b ->
-            val ok = b.status().second == TargetOk
-            Box(Modifier.size(14.dp).background(if (ok) b.band.color() else b.band.color().copy(alpha = 0.22f), CircleShape))
+            Box(Modifier.size(14.dp).background(if (b.reached) b.band.color() else b.band.color().copy(alpha = 0.22f), CircleShape))
         }
     }
 }
@@ -110,19 +105,11 @@ private fun BandRow(b: BandTarget) {
             Text("  ${b.band.label}", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
             Text(statusText, style = MaterialTheme.typography.labelLarge, color = statusColor, fontWeight = FontWeight.SemiBold)
         }
-        RangeBar(b.weekSec, b.weekMinSec, b.weekMaxSec, color)
-        Row {
-            Text(
-                "${formatDuration(b.weekSec)} di ${formatDuration(b.weekMinSec)}–${formatDuration(b.weekMaxSec)}",
-                style = MaterialTheme.typography.labelSmall, color = HcColors.Muted, modifier = Modifier.weight(1f),
-            )
-            val inRange = b.share4w in b.shareRange
-            Text(
-                "4 sett. ${(b.share4w * 100).roundToInt()}% (ok ${(b.shareRange.start * 100).roundToInt()}-${(b.shareRange.end * 100).roundToInt()}%)",
-                style = MaterialTheme.typography.labelSmall,
-                color = if (inRange) HcColors.Muted else HcColors.Warning,
-            )
-        }
+        RangeBar(b.load, b.minLoad, b.maxLoad, color)
+        Text(
+            "Carico ${b.load} · range ${b.minLoad}-${b.maxLoad}",
+            style = MaterialTheme.typography.labelSmall, color = HcColors.Muted,
+        )
     }
 }
 

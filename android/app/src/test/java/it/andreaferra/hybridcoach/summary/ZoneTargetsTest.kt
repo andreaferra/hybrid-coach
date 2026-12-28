@@ -1,6 +1,7 @@
 package it.andreaferra.hybridcoach.summary
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -9,12 +10,11 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 
 class ZoneTargetsTest {
-    // Mercoledì: da lunedì sono passati 3 giorni, ne restano 5 (oggi compreso)
     private val today = LocalDate.of(2026, 12, 30)
 
-    private fun ride(date: LocalDate, sec: Int, zones: IntensitySplit?, load: Int = 60) = ActivityItem(
-        ActivitySource.INTERVALS, ActivityKind.RIDE, date, LocalDateTime.of(date, LocalTime.of(7, 0)),
-        "Uscita", sec, load = load, zones = zones,
+    private fun ride(daysAgo: Long, load: Int, zones: IntensitySplit?, kind: ActivityKind = ActivityKind.RIDE) = ActivityItem(
+        ActivitySource.INTERVALS, kind, today.minusDays(daysAgo), LocalDateTime.of(today.minusDays(daysAgo), LocalTime.of(7, 0)),
+        "Uscita", 3600, load = load, zones = zones,
     )
 
     @Test
@@ -27,50 +27,48 @@ class ZoneTargetsTest {
     }
 
     @Test
-    fun `obiettivi in ore dalla forma - CTL 50`() {
-        val t = zoneTargets(emptyList(), today, 50.0, null)!!
-        // Settimana: 350-420 punti. Bassa 55-75% a 50/h = 3 h 51 – 6 h 18
-        assertEquals(350, t.weekLoadMin)
-        assertEquals(420, t.weekLoadMax)
-        val low = t.bands.first { it.band == ZoneBand.LOW }
-        assertEquals(350 * 0.55 / 50 * 3600, low.weekMinSec.toDouble(), 1.0)
-        assertEquals(420 * 0.75 / 50 * 3600, low.weekMaxSec.toDouble(), 1.0)
-        // Anaerobica 5-15% a 120/h = 9 – 32 min
-        val ana = t.bands.first { it.band == ZoneBand.ANAEROBIC }
-        assertEquals(525, ana.weekMinSec)
-        assertEquals(1890, ana.weekMaxSec)
-        assertEquals(5, t.daysLeft)
+    fun `range dalle 4 settimane e dalla forma - CTL 50`() {
+        val t = zoneTargets(emptyList(), today, 50.0)!!
+        // 4 settimane: 1400-1680 punti; bassa 55-75%, alta 20-35%, anaerobica 5-15%
+        assertEquals(1400, t.totalMin)
+        assertEquals(1680, t.totalMax)
+        assertEquals(listOf(770 to 1260, 280 to 588, 70 to 252), t.bands.map { it.minLoad to it.maxLoad })
+        // Mancano 280 punti di alta = 3 h 30 min a 80 punti all'ora
+        assertEquals(280 * 3600 / 80, t.bands[1].missingSec)
     }
 
     @Test
-    fun `conta solo da lunedi e dice cosa manca`() {
+    fun `finestra mobile di 28 giorni, non la settimana`() {
         val acts = listOf(
-            ride(today.minusDays(1), 3600, IntensitySplit(3000, 600, 0)), // martedì
-            ride(today.minusDays(3), 7200, IntensitySplit(7200, 0, 0)), // domenica scorsa: esclusa
-            ride(today, 1800, null), // senza zone: tutto basso
+            ride(0, 300, IntensitySplit(3600, 0, 0)),
+            ride(20, 500, IntensitySplit(3600, 0, 0)), // 3 settimane fa: conta
+            ride(28, 900, IntensitySplit(3600, 0, 0)), // fuori finestra
         )
-        val t = zoneTargets(acts, today, 50.0, null)!!
-        val low = t.bands.first { it.band == ZoneBand.LOW }
-        assertEquals(4800, low.weekSec)
-        assertEquals(600, t.bands.first { it.band == ZoneBand.HIGH }.weekSec)
-        assertEquals(120, t.weekLoad)
-        assertTrue(t.message, t.message.startsWith("Ti mancano"))
-        assertTrue(t.message, "aerobica bassa" in t.message && "aerobica alta" in t.message && "anaerobica" in t.message)
+        val t = zoneTargets(acts, today, 30.0)!!
+        assertEquals(800, t.bands[0].load)
+        assertEquals(800, t.total)
     }
 
     @Test
-    fun `troppo anaerobico si segnala, obiettivi raggiunti`() {
-        val acts = listOf(ride(today, 6 * 3600, IntensitySplit(4 * 3600, 3600, 3600)))
-        val t = zoneTargets(acts, today, 30.0, null)!!
-        assertTrue(t.message, t.message.startsWith("Obiettivi minimi della settimana raggiunti"))
-        assertTrue(t.message, "Anaerobica già oltre il consigliato" in t.message)
+    fun `manca una zona - messaggio con il tempo`() {
+        // Solo fondo: bassa nel range, alta e anaerobica mancano
+        val acts = (0 until 10).map { ride(it * 2L, 100, IntensitySplit(3600, 0, 0)) }
+        val t = zoneTargets(acts, today, 40.0)!! // bassa 616-1008
+        assertTrue(t.bands[0].reached)
+        assertFalse(t.bands[1].reached)
+        assertTrue(t.message, t.message.startsWith("Manca aerobica alta e anaerobica"))
     }
 
     @Test
-    fun `senza forma aerobica nessun obiettivo, palestra esclusa`() {
-        assertNull(zoneTargets(emptyList(), today, 5.0, null))
-        val gym = ride(today, 3600, null).copy(kind = ActivityKind.STRENGTH)
-        assertEquals(0, zoneTargets(listOf(gym), today, 40.0, null)!!.bands.sumOf { it.weekSec })
+    fun `tutto nel range, eccesso di anaerobica, palestra esclusa`() {
+        // CTL 20: totale 560-672; bassa 308-504, alta 112-235, anaerobica 28-101
+        val ok = listOf(ride(1, 400, IntensitySplit(2880, 0, 0)), ride(3, 160, IntensitySplit(0, 3600, 0)), ride(5, 50, IntensitySplit(0, 0, 600)))
+        val t = zoneTargets(ok + ride(2, 500, null, ActivityKind.STRENGTH), today, 20.0)!!
+        assertTrue(t.bands.all { it.reached })
+        assertEquals("Allenamento equilibrato: tutte e tre le zone nel range.", t.message)
+        val tooHard = zoneTargets(ok + ride(6, 200, IntensitySplit(0, 0, 3600)), today, 20.0)!!
+        assertTrue(tooHard.message, "Anaerobica in eccesso" in tooHard.message)
+        assertNull(zoneTargets(ok, today, 5.0))
     }
 
     @Test

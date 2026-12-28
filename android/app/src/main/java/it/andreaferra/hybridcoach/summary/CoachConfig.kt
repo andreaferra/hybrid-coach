@@ -184,8 +184,8 @@ object CoachConfig {
         const val LOAD_PER_HOUR_HIGH = 80.0
         const val LOAD_PER_HOUR_ANAEROBIC = 120.0
         /**
-         * Carico aerobico settimanale consigliato = forma aerobica (CTL) × 7 × questo intervallo:
-         * 1,0 mantiene la forma, 1,2 la fa crescere di ~3-4 punti al mese senza strappi (ATL/CTL ≈ 1,2).
+         * Carico aerobico consigliato nelle 4 settimane del Load Focus = forma aerobica (CTL) × 28 × questo intervallo:
+         * 1,0 mantiene la forma, 1,2 la fa crescere di qualche punto al mese senza strappi (ATL/CTL ≈ 1,2).
          */
         const val WEEK_LOAD_MIN_FACTOR = 1.0
         const val WEEK_LOAD_MAX_FACTOR = 1.2
