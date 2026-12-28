@@ -162,7 +162,7 @@ fun vo2Change(recent: Double, before: Double): Int {
 
 /**
  * Load Focus: il carico di ogni attività aerobica degli ultimi 28 giorni si divide tra le tre fasce in proporzione
- * al tempo in zona (attività senza zone: tutto aerobico basso). Il messaggio indica la fascia più fuori dal suo range.
+ * a tempo in zona × intensità ([bandLoads]; attività senza zone: tutto aerobico basso). Il messaggio indica la fascia più sotto il suo range (o, se nessuna manca, la più sopra).
  */
 fun loadFocus(activities: List<ActivityItem>, today: LocalDate): LoadFocus? {
     val c = CoachConfig.TrainingStatus
@@ -170,13 +170,8 @@ fun loadFocus(activities: List<ActivityItem>, today: LocalDate): LoadFocus? {
     var low = 0.0; var high = 0.0; var ana = 0.0
     activities.filter { it.kind.endurance && !it.date.isBefore(from) && !it.date.isAfter(today) }.forEach { a ->
         val load = a.load?.toDouble() ?: return@forEach
-        val z = a.zones?.takeIf { it.totalSec > 0 }
-        if (z == null) low += load
-        else {
-            low += load * z.lowSec / z.totalSec
-            high += load * z.highSec / z.totalSec
-            ana += load * z.anaerobicSec / z.totalSec
-        }
+        val (l, h, an) = bandLoads(load, a.zones)
+        low += l; high += h; ana += an
     }
     val total = low + high + ana
     if (total <= 0) return null
@@ -186,14 +181,16 @@ fun loadFocus(activities: List<ActivityItem>, today: LocalDate): LoadFocus? {
         Triple("anaerobico", ana / total, c.FOCUS_ANAEROBIC_RANGE),
     )
     // Quanto ogni fascia è fuori dal suo range, in proporzione all'ampiezza del range
-    val worst = shares.map { (name, v, r) ->
+    val gaps = shares.map { (name, v, r) ->
         val gap = when {
             v < r.start -> (r.start - v) / (r.endInclusive - r.start)
             v > r.endInclusive -> (v - r.endInclusive) / (r.endInclusive - r.start)
             else -> 0.0
         }
         Triple(name, gap, v < r.start)
-    }.maxBy { it.second }
+    }
+    // Come Garmin si segnala prima ciò che manca (è l'indicazione utile: cosa allenare), poi l'eccesso
+    val worst = gaps.filter { it.third && it.second > 0 }.maxByOrNull { it.second } ?: gaps.maxBy { it.second }
     val message = when {
         worst.second == 0.0 -> "Bilanciato"
         worst.third -> "Mancanza di ${worst.first}"

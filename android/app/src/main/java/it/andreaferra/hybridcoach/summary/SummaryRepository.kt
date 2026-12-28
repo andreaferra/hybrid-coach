@@ -367,6 +367,21 @@ class SummaryRepository(
         }
         val strengthLevel = loadToday?.let { strengthFitness(it.strengthCtl, strengthProgress(liftSamples, today), loadBefore?.strengthCtl) }
 
+        // ── Calcoli stile WHOOP (Whoop.kt): strain, recovery %, strain target, bisogno di sonno ──
+        val lastNight = runCatching { health.lastNight(granted) }.getOrNull()
+        val wakeMin = lastNight?.let { Instant.ofEpochMilli(it.endMs).atZone(zone).toLocalTime() }?.let { it.hour * 60 + it.minute }
+        val whoop = whoopSummary(
+            today = today,
+            days = days,
+            baseNeedH = sleepNeed,
+            ctl = loadToday?.ctl ?: 0.0,
+            loadByDay = { loadByDay[it]?.load ?: 0.0 },
+            sleepHByDay = { recoveryAllByDay[it]?.sleepHours },
+            hrvByDay = { hrvByDay[it] },
+            rhrByDay = { recoveryAllByDay[it]?.restingHr?.toDouble() },
+            wakeMin = wakeMin,
+        )
+
         val lastWeek = today.minusDays(6)
         val week = activitiesWithLoad.filter { !it.date.isBefore(lastWeek) }
         val enduranceWeek = week.filter { it.kind.endurance }
@@ -391,12 +406,14 @@ class SummaryRepository(
                 activitiesWithLoad.filter { it.kind.endurance }.mapNotNull { a -> a.zones?.let { a.date to it } },
                 today,
             ),
-            lastNight = runCatching { health.lastNight(granted) }.getOrNull(),
+            lastNight = lastNight,
             params = params,
             hrvBaseline = hrvStatus(hrvWindow(today))?.let(::hrvBaselineInfo),
             rhrBaseline = restingHrStatus(todayWindow.map { recoveryAllByDay[it]?.restingHr?.toDouble() })?.let(::rhrBaselineInfo),
             trainingStatus = status,
             strengthFitness = strengthLevel,
+            zoneTargets = loadToday?.let { zoneTargets(activitiesWithLoad, today, it.enduranceCtl) },
+            whoop = whoop,
         )
     }
 

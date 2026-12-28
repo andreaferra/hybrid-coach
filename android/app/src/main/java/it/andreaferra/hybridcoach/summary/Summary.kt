@@ -64,6 +64,10 @@ data class Summary(
     /** Stato dell'allenamento aerobico come Garmin (TrainingStatus.kt) e livello di forma della palestra (Fitness.kt). */
     val trainingStatus: TrainingStatus? = null,
     val strengthFitness: FitnessScore? = null,
+    /** Carico delle ultime 4 settimane per fascia di intensità contro il range ottimale (ZoneTargets.kt). */
+    val zoneTargets: ZoneTargets? = null,
+    /** Strain 0-21, recovery %, strain target e bisogno di sonno stile WHOOP (Whoop.kt). */
+    val whoop: WhoopSummary? = null,
 )
 
 /**

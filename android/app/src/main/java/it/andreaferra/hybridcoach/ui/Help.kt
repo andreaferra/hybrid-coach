@@ -408,6 +408,38 @@ object Help {
             "Per un amatore di solito la maggior parte del tempo (circa tre quarti) sta in aerobica bassa; " +
             "troppo tempo in alta può voler dire uscite \"sempre a metà\"."
     )
+    val WHOOP = HelpText(
+        "Recovery e strain (stile WHOOP)",
+        "Gli stessi concetti di WHOOP calcolati con i dati dell'app (le formule di WHOOP non sono pubbliche: " +
+            "si riproduce il comportamento, i valori non coincidono con quelli di un WHOOP).\n\n" +
+            "• Recovery % (verde 67-99, giallo 34-66, rosso 1-33): soprattutto l'HRV di stanotte rispetto alla tua media " +
+            "di 30 giorni, poi la FC a riposo e la prestazione del sonno. Con tutto nella media è intorno al 60%. " +
+            "È diversa dalla prontezza stile Garmin, che guarda anche il carico e la media dell'HRV di 7 giorni.\n" +
+            "• Strain 0-21: lo sforzo di oggi (sport aerobici e palestra) su scala logaritmica: più sale, più è difficile " +
+            "aumentarlo. 1 h di fondo ≈ 11, 2 h ≈ 15, un'uscita lunga e dura 18+. Leggero 0-9, moderato 10-13, alto 14-17, " +
+            "massimale 18-21. Conta solo gli allenamenti, non il resto della giornata.\n" +
+            "• Strain target (arco bianco sull'anello): quanto sforzo fare oggi. Dipende dalla recovery (verde = da 1 a 1,5 volte " +
+            "il tuo carico medio giornaliero, giallo 0,5-1, rosso 0-0,5) e dalla tua forma.\n" +
+            "• Bisogno di sonno: il tuo bisogno di base (Profilo atleta) + 4 minuti per ogni punto di strain oltre 10 + metà " +
+            "del sonno che ti è mancato nelle ultime 3 notti (al massimo 90 minuti). L'ora per andare a letto usa l'ora " +
+            "del risveglio di stamattina e 15 minuti per addormentarsi.\n" +
+            "• Prestazione del sonno: ore dormite diviso bisogno (massimo 100%).\n\n" +
+            "Nel grafico: barre blu = strain del giorno, pallini = recovery del mattino."
+    )
+    val ZONE_TARGETS = HelpText(
+        "Obiettivi per zona",
+        "Come il Load Focus di Garmin: dice se al tuo allenamento manca una zona, guardando il carico delle " +
+            "ultime 4 settimane (finestra mobile, non riparte il lunedì).\n\n" +
+            "1. Carico consigliato in 4 settimane = la tua forma aerobica (CTL) × 28, da 1 volta (mantieni) a 1,2 volte " +
+            "(migliori senza strappi): più sei allenato, più alto l'obiettivo.\n" +
+            "2. Range di ogni zona = quel carico × la quota ottimale: aerobica bassa 55-75%, alta 20-35%, anaerobica 5-15%.\n" +
+            "3. Il carico di ogni attività si divide tra le zone in base al tempo in zona e all'intensità " +
+            "(un minuto sopra soglia carica più di uno di fondo).\n\n" +
+            "Nella barra la parte chiara tra le due tacche è il range, quella piena il carico fatto. " +
+            "\"Manca ≈ 1 h\" è il tempo indicativo in quella zona per rientrare nel range (un'ora vale circa 50 punti " +
+            "in aerobica bassa, 80 in alta, 120 in anaerobica). \"In eccesso\" vale per alta e anaerobica: " +
+            "fondo in più non è un problema. Gli obiettivi compaiono quando la forma aerobica è almeno 10."
+    )
     val SLEEP_STAGES = HelpText(
         "Fasi del sonno",
         "Il grafico mostra come si sono alternate le fasi durante la notte, come registrate dall'orologio:\n\n" +

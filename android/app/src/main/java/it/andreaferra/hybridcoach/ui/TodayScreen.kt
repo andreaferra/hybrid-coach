@@ -140,9 +140,11 @@ fun TodayScreen(vm: TodayViewModel, exportVm: ExportViewModel) {
             is SummaryState.Error -> item { HcCard { Text(s.message, color = MaterialTheme.colorScheme.error) } }
             is SummaryState.Ready -> {
                 s.summary.readiness?.let { r -> item { ReadinessCard(r, s.summary.readinessHistory, s.summary.days.maxByOrNull { it.date }?.recovery?.deviceReadiness) } }
+                s.summary.whoop?.let { w -> item { WhoopCard(w) } }
                 if (s.summary.trainingStatus != null || s.summary.strengthFitness != null) item { FitnessCard(s.summary) }
                 item { WeekCard(s.summary) }
                 if (s.summary.load.isNotEmpty()) item { LoadCard(s.summary) }
+                s.summary.zoneTargets?.let { t -> item { ZoneTargetsCard(t) } }
                 if (s.summary.zoneWeeks.any { it.split.totalSec > 0 }) item { ZonesCard(s.summary) }
                 item { RecoveryCard(s.summary) }
                 if (s.summary.lastNight != null || s.summary.days.any { it.recovery?.sleepStages != null }) item { SleepCard(s.summary) }
@@ -272,54 +274,7 @@ private fun LoadCard(summary: Summary) {
     }
 }
 
-// ── Zone di allenamento ──
-
-private val ZoneLow = Color(0xFF4DD0E1)
-private val ZoneHigh = Color(0xFFF5B041)
-private val ZoneAnaerobic = Color(0xFFE056A0)
-
-/** Tempo negli sport aerobici diviso in aerobica bassa, aerobica alta e anaerobica (ultime 4 settimane). */
-@Composable
-private fun ZonesCard(summary: Summary) {
-    val total = summary.zoneWeeks.fold(IntensitySplit()) { acc, w -> acc + w.split }
-    val sum = total.totalSec.coerceAtLeast(1)
-    HcCard(title = "Zone di allenamento", icon = Icons.Outlined.Speed, help = Help.ZONES) {
-        Text("Ultime 4 settimane, solo sport aerobici", style = MaterialTheme.typography.labelMedium, color = HcColors.Muted)
-        listOf(
-            Triple("Aerobica bassa", total.lowSec, ZoneLow),
-            Triple("Aerobica alta", total.highSec, ZoneHigh),
-            Triple("Anaerobica", total.anaerobicSec, ZoneAnaerobic),
-        ).forEach { (name, sec, color) ->
-            val pct = sec * 100 / sum
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row {
-                    Text(name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                    Text("${formatHm(sec)} · $pct%", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                }
-                LinearProgressIndicator(
-                    progress = { sec.toFloat() / sum }, color = color, trackColor = HcColors.Tile,
-                    modifier = Modifier.fillMaxWidth().height(8.dp), strokeCap = StrokeCap.Round, gapSize = 0.dp, drawStopIndicator = {},
-                )
-            }
-        }
-        val weekLabel = DateTimeFormatter.ofPattern("d/M")
-        StackedBarChart(
-            summary.zoneWeeks.map { w -> w.weekStart.format(weekLabel) to listOf(w.split.lowSec / 3600.0, w.split.highSec / 3600.0, w.split.anaerobicSec / 3600.0) },
-            listOf(ZoneLow, ZoneHigh, ZoneAnaerobic),
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            LegendDot("bassa", ZoneLow); LegendDot("alta", ZoneHigh); LegendDot("anaerobica", ZoneAnaerobic)
-        }
-        if (total.estimated) {
-            Text(
-                "Alcune attività non hanno il dettaglio per zona: sono stimate dall'intensità media o dalla fatica percepita.",
-                style = MaterialTheme.typography.labelSmall, color = HcColors.Muted,
-            )
-        }
-    }
-}
-
-private fun formatHm(sec: Int): String = if (sec >= 3600) "${sec / 3600} h ${(sec % 3600) / 60} min" else "${sec / 60} min"
+internal fun formatHm(sec: Int): String = if (sec >= 3600) "${sec / 3600} h ${(sec % 3600) / 60} min" else "${sec / 60} min"
 
 // ── Sonno ──
 
@@ -366,6 +321,7 @@ private fun SleepCard(summary: Summary) {
                     "${d.date.dayOfMonth}" to listOf(st.deep / 60.0, st.light / 60.0, st.rem / 60.0, st.other / 60.0)
                 },
                 listOf(SleepDeep, SleepLight, SleepRem, SleepOther),
+                unit = "h",
             )
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 LegendDot("profondo", SleepDeep); LegendDot("leggero", SleepLight); LegendDot("REM", SleepRem)

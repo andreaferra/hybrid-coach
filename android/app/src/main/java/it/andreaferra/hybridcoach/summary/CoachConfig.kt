@@ -22,8 +22,10 @@ object CoachConfig {
      *   7 = HRV da una sola fonte; VO2max Garmin "ultimo valore noto" e trend stimato da FC e potenza
      *   8 = prontezza "100 meno penalità" tarata su Garmin, tempo di recupero, baseline HRV di 180 giorni
      *   9 = ritaratura con un giorno a HRV bilanciata: sonno meno severo, HRV bassa più pesante, DS settimanale
+     *  10 = Load Focus pesato per intensità (un minuto sopra soglia carica più di uno di fondo) e obiettivi per fascia
+     *  11 = calcoli stile WHOOP: strain 0-21, strain target, bisogno di sonno dinamico, recovery %
      */
-    const val FORMULA_VERSION = 9
+    const val FORMULA_VERSION = 11
 
     /** Export per AI: vedi ExportFormatter.kt. */
     object Export {
@@ -171,6 +173,86 @@ object CoachConfig {
         val FOCUS_LOW_RANGE = 0.55..0.75
         val FOCUS_HIGH_RANGE = 0.20..0.35
         val FOCUS_ANAEROBIC_RANGE = 0.05..0.15
+    }
+
+    /**
+     * Obiettivi per fascia (ZoneTargets.kt). Carico per ora di ogni fascia sulla scala tipo TSS (100 × IF² all'ora):
+     * fondo IF ~0,7 → 50; medio/soglia IF ~0,9 → 80; sopra soglia (ripetute, IF ~1,1) → 120.
+     * Servono a dividere il carico di un'attività tra le fasce (Load Focus) e a tradurre un carico in ore.
+     */
+    /**
+     * Calcoli stile WHOOP (Whoop.kt). Le formule di WHOOP non sono pubbliche: queste ne riproducono il comportamento
+     * documentato (scale, fasce, fattori) con i dati dell'app.
+     */
+    object Whoop {
+        /**
+         * Strain = A × ln(1 + carico / B), massimo 21: logaritmica come quella di WHOOP (salire diventa sempre più
+         * difficile). Ancore: 30' facili (~20) ≈ 7,5 leggero; 1 h in Z2 (~50) ≈ 11 moderato; 2 h di fondo (~120) ≈ 15
+         * alto; uscita lunga e dura (~250) ≈ 18 massimale; 400 ≈ 20,4.
+         */
+        const val STRAIN_A = 4.65
+        const val STRAIN_B = 5.0
+        const val STRAIN_MAX = 21.0
+        /** Fasce di WHOOP: leggero 0-9, moderato 10-13, alto 14-17, massimale 18-21. */
+        const val STRAIN_MODERATE = 10.0
+        const val STRAIN_HIGH = 14.0
+        const val STRAIN_ALL_OUT = 18.0
+
+        /** Recovery: fasce di WHOOP (verde 67-99, giallo 34-66, rosso 1-33). */
+        const val RECOVERY_GREEN = 67
+        const val RECOVERY_YELLOW = 34
+        /**
+         * Recovery % = 100 × Φ(x), con x = OFFSET + K_HRV × z(HRV di stanotte) − K_RHR × z(FC a riposo)
+         * + K_SLEEP × (prestazione del sonno − SLEEP_REF). Come WHOOP conta soprattutto l'HRV della notte rispetto alla
+         * tua media (30 giorni, scala logaritmica). Con tutto nella media e sonno all'85% → Φ(0,25) ≈ 60%
+         * (la media dei membri WHOOP è ~58%).
+         */
+        const val RECOVERY_OFFSET = 0.25
+        const val RECOVERY_K_HRV = 0.8
+        const val RECOVERY_K_RHR = 0.35
+        const val RECOVERY_K_SLEEP = 2.0
+        const val RECOVERY_SLEEP_REF = 0.85
+        const val RECOVERY_BASELINE_DAYS = 30
+        const val RECOVERY_MIN_BASELINE = 7
+        const val RECOVERY_MIN_SD_LN_HRV = 0.05
+        const val RECOVERY_MIN_SD_RHR = 1.5
+
+        /**
+         * Strain target: carico consigliato oggi in proporzione alla forma (CTL = carico medio di un giorno),
+         * poi convertito in strain. Verde: 1,0-1,5 × CTL (puoi spingere); giallo 0,5-1,0 (mantieni); rosso 0-0,5 (recupera).
+         */
+        val TARGET_GREEN = 1.0..1.5
+        val TARGET_YELLOW = 0.5..1.0
+        val TARGET_RED = 0.0..0.5
+        /** Forma minima usata per il target (chi riparte da zero ha comunque un obiettivo sensato). */
+        const val TARGET_MIN_CTL = 15.0
+
+        /**
+         * Bisogno di sonno = base (Profilo atleta) + strain del giorno + debito.
+         * Strain: +4 minuti per ogni punto oltre 10 (strain 21 = +44 min).
+         * Debito: metà di quanto hai dormito in meno del bisogno di base nelle ultime 3 notti, al massimo 90 minuti.
+         */
+        const val SLEEP_STRAIN_FREE = 10.0
+        const val SLEEP_MIN_PER_STRAIN = 4.0
+        const val SLEEP_DEBT_NIGHTS = 3
+        const val SLEEP_DEBT_SHARE = 0.5
+        const val SLEEP_DEBT_MAX_MIN = 90.0
+        /** Tempo medio per addormentarsi, aggiunto per l'ora consigliata per andare a letto. */
+        const val FALL_ASLEEP_MIN = 15
+    }
+
+    object ZoneTargets {
+        const val LOAD_PER_HOUR_LOW = 50.0
+        const val LOAD_PER_HOUR_HIGH = 80.0
+        const val LOAD_PER_HOUR_ANAEROBIC = 120.0
+        /**
+         * Carico aerobico consigliato nelle 4 settimane del Load Focus = forma aerobica (CTL) × 28 × questo intervallo:
+         * 1,0 mantiene la forma, 1,2 la fa crescere di qualche punto al mese senza strappi (ATL/CTL ≈ 1,2).
+         */
+        const val WEEK_LOAD_MIN_FACTOR = 1.0
+        const val WEEK_LOAD_MAX_FACTOR = 1.2
+        /** Sotto questa forma aerobica (CTL) non ci sono abbastanza dati per proporre obiettivi. */
+        const val MIN_CTL = 10.0
     }
 
     /** Prontezza: vedi Readiness.kt. Pesi dei componenti (si ridistribuiscono se manca un dato). */
