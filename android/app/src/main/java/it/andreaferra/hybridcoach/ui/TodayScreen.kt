@@ -410,6 +410,7 @@ private fun DayCard(day: DaySummary, summary: Summary) {
                         },
                         r.restingHr?.let { "FC $it" },
                         r.sleepHours?.let { "sonno %.1f h".format(Locale.ITALIAN, it) },
+                        r.napHours?.takeIf { it > 0 }?.let { "sonnellino ${(it * 60).roundToInt()} min" },
                     )
                     if (parts.isNotEmpty()) Text(parts.joinToString("  ·  "), style = MaterialTheme.typography.labelMedium, color = HcColors.Muted)
                 }

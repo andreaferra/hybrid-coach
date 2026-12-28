@@ -206,7 +206,7 @@ fun exportMarkdown(summary: Summary, goal: String, generatedOn: LocalDate, quest
         appendLine("- Strain oggi: ${d1(t.strain)} (${strainBand(t.strain).label.lowercase()})" +
             (if (t.targetMin != null && t.targetMax != null) "; target ${d1(t.targetMin)}-${d1(t.targetMax)}" else ""))
         val n = t.sleepNeedTonight
-        appendLine("- Bisogno di sonno stanotte: ${formatDuration(n.totalMin * 60)} (base ${n.baseMin} min, sforzo +${n.strainMin}, debito +${n.debtMin})")
+        appendLine("- Bisogno di sonno stanotte: ${formatDuration(n.totalMin * 60)} (base ${n.baseMin} min, sforzo +${n.strainMin}, debito +${n.debtMin}, sonnellini −${n.napMin})")
         appendLine()
         appendLine("| Data | Strain | Recovery % | Prestazione sonno |")
         appendLine("|---|---|---|---|")

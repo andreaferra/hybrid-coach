@@ -112,12 +112,15 @@ class HealthRepository(private val context: Context) {
                 .groupBy { it.endTime.atZone(zone).toLocalDate() }
                 .mapValues { (_, v) -> v.map { it.toSleepSession() } }
         } else emptyMap()
-        // Tempo effettivamente dormito (fasi di sonno), non il tempo passato a letto: vedi SleepCalc
-        val sleep = sleepByDay.mapValues { (_, v) -> asleepHoursForDay(v) ?: 0.0 }
+        // Tempo effettivamente dormito (fasi di sonno), non il tempo passato a letto: vedi SleepCalc.
+        // I sonnellini si tengono a parte: non allungano la notte (punteggio, prontezza), riducono il bisogno della notte dopo
+        val nightByDay = sleepByDay.mapValues { (_, v) -> v.filterNot { isNap(it, zone) } }.filterValues { it.isNotEmpty() }
+        val sleep = nightByDay.mapValues { (_, v) -> asleepHoursForDay(v) ?: 0.0 }
+        val naps = sleepByDay.mapValues { (_, v) -> asleepHoursForDay(v.filter { isNap(it, zone) }) }
 
         return (0 until days).map { offset ->
             val d = LocalDate.now(zone).minusDays(offset.toLong())
-            DailyRecovery(d, hrv[d], rhr[d], sleep[d], sleepByDay[d]?.let { stageMinutesForDay(it) })
+            DailyRecovery(d, hrv[d], rhr[d], sleep[d], nightByDay[d]?.let { stageMinutesForDay(it) }, napHours = naps[d])
         }.reversed()
     }
 
@@ -140,6 +143,7 @@ class HealthRepository(private val context: Context) {
             read(SleepSessionRecord::class, todayStart.minus(Duration.ofHours(14)), Instant.now())
                 .filter { it.endTime.atZone(zone).toLocalDate() == LocalDate.now(zone) }
                 .map { it.toSleepSession() }
+                .filterNot { isNap(it, zone) }
         )
     }
 

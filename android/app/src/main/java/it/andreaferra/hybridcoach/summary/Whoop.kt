@@ -18,7 +18,8 @@ import kotlin.math.sqrt
  *   - Recovery %: HRV di stanotte e FC a riposo rispetto alla tua media di 30 giorni + prestazione del sonno;
  *     verde 67-99, giallo 34-66, rosso 1-33
  *   - Strain target: quanto sforzo fare oggi in base alla recovery e alla forma
- *   - Bisogno di sonno: base + strain del giorno + debito delle ultime notti; prestazione del sonno = dormito / bisogno
+ *   - Bisogno di sonno: base + strain del giorno + debito delle ultime notti − sonnellini del giorno;
+ *     prestazione del sonno = dormito nella notte (sonnellini esclusi) / bisogno
  * Funzioni pure: testate in WhoopTest. Costanti in CoachConfig.Whoop.
  */
 
@@ -55,20 +56,21 @@ fun recoveryColor(pct: Int): RecoveryColor = with(CoachConfig.Whoop) {
 // ── Bisogno e prestazione del sonno ──
 
 @Serializable
-data class SleepNeed(val baseMin: Int, val strainMin: Int, val debtMin: Int) {
-    val totalMin get() = baseMin + strainMin + debtMin
+data class SleepNeed(val baseMin: Int, val strainMin: Int, val debtMin: Int, val napMin: Int = 0) {
+    /** Bisogno della notte: i sonnellini del giorno si tolgono per intero (mai sotto zero). */
+    val totalMin get() = (baseMin + strainMin + debtMin - napMin).coerceAtLeast(0)
 }
 
 /**
  * Bisogno di sonno per la notte dopo un giorno con [strain]. [previousNightsH]: ore dormite nelle notti precedenti,
- * dalla più recente (null = dato mancante, non conta nel debito).
+ * dalla più recente (null = dato mancante, non conta nel debito). [napH]: sonnellini di quel giorno, tolti dal bisogno.
  */
-fun sleepNeed(baseNeedH: Double, strain: Double?, previousNightsH: List<Double?>): SleepNeed = with(CoachConfig.Whoop) {
+fun sleepNeed(baseNeedH: Double, strain: Double?, previousNightsH: List<Double?>, napH: Double? = null): SleepNeed = with(CoachConfig.Whoop) {
     val baseMin = baseNeedH * 60
     val strainMin = ((strain ?: 0.0) - SLEEP_STRAIN_FREE).coerceAtLeast(0.0) * SLEEP_MIN_PER_STRAIN
     val shortfall = previousNightsH.take(SLEEP_DEBT_NIGHTS).filterNotNull().sumOf { (baseMin - it * 60).coerceAtLeast(0.0) }
     val debtMin = (shortfall * SLEEP_DEBT_SHARE).coerceAtMost(SLEEP_DEBT_MAX_MIN)
-    SleepNeed(baseMin.roundToInt(), strainMin.roundToInt(), debtMin.roundToInt())
+    SleepNeed(baseMin.roundToInt(), strainMin.roundToInt(), debtMin.roundToInt(), ((napH ?: 0.0) * 60).roundToInt())
 }
 
 /** Prestazione del sonno 0-1: dormito / bisogno (come WHOOP, al massimo 100%). */
@@ -176,6 +178,7 @@ fun whoopSummary(
     ctl: Double,
     loadByDay: (LocalDate) -> Double,
     sleepHByDay: (LocalDate) -> Double?,
+    napHByDay: (LocalDate) -> Double? = { null },
     hrvByDay: (LocalDate) -> Double?,
     rhrByDay: (LocalDate) -> Double?,
     wakeMin: Int?,
@@ -185,6 +188,7 @@ fun whoopSummary(
     /** Bisogno della notte che finisce la mattina di [d]: strain del giorno prima e notti prima di quella. */
     fun needForNightEnding(d: LocalDate) = sleepNeed(
         baseNeedH, strain(d.minusDays(1)), (1..c.SLEEP_DEBT_NIGHTS).map { sleepHByDay(d.minusDays(it.toLong())) },
+        napHByDay(d.minusDays(1)),
     )
     fun recovery(d: LocalDate): WhoopRecovery? {
         val perf = sleepHByDay(d)?.let { sleepPerformance(it, needForNightEnding(d)) }
@@ -198,7 +202,9 @@ fun whoopSummary(
     }
     val rec = recovery(today)
     val target = rec?.let { strainTarget(it.pct, ctl) }
-    val tonight = sleepNeed(baseNeedH, strain(today), (0 until c.SLEEP_DEBT_NIGHTS).map { sleepHByDay(today.minusDays(it.toLong())) })
+    val tonight = sleepNeed(
+        baseNeedH, strain(today), (0 until c.SLEEP_DEBT_NIGHTS).map { sleepHByDay(today.minusDays(it.toLong())) }, napHByDay(today),
+    )
     return WhoopSummary(
         today = WhoopToday(
             strain = strain(today),

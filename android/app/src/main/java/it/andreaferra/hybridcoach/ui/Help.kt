@@ -421,9 +421,11 @@ object Help {
             "• Strain target (arco bianco sull'anello): quanto sforzo fare oggi. Dipende dalla recovery (verde = da 1 a 1,5 volte " +
             "il tuo carico medio giornaliero, giallo 0,5-1, rosso 0-0,5) e dalla tua forma.\n" +
             "• Bisogno di sonno: il tuo bisogno di base (Profilo atleta) + 4 minuti per ogni punto di strain oltre 10 + metà " +
-            "del sonno che ti è mancato nelle ultime 3 notti (al massimo 90 minuti). L'ora per andare a letto usa l'ora " +
+            "del sonno che ti è mancato nelle ultime 3 notti (al massimo 90 minuti) − i sonnellini di oggi. L'ora per andare a letto usa l'ora " +
             "del risveglio di stamattina e 15 minuti per addormentarsi.\n" +
-            "• Prestazione del sonno: ore dormite diviso bisogno (massimo 100%).\n\n" +
+            "• Prestazione del sonno: ore dormite nella notte diviso bisogno (massimo 100%).\n" +
+            "• Sonnellino: sonno che inizia dalle 10 e finisce prima delle 20, lungo meno di 3 ore. Non allunga la notte " +
+            "(punteggio del sonno, prontezza), ma riduce per intero il bisogno della notte dopo.\n\n" +
             "Nel grafico: barre blu = strain del giorno, pallini = recovery del mattino."
     )
     val ZONE_TARGETS = HelpText(

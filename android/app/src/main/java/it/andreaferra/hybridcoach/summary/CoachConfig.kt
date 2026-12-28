@@ -228,7 +228,7 @@ object CoachConfig {
         const val TARGET_MIN_CTL = 15.0
 
         /**
-         * Bisogno di sonno = base (Profilo atleta) + strain del giorno + debito.
+         * Bisogno di sonno = base (Profilo atleta) + strain del giorno + debito − sonnellini del giorno (come WHOOP).
          * Strain: +4 minuti per ogni punto oltre 10 (strain 21 = +44 min).
          * Debito: metà di quanto hai dormito in meno del bisogno di base nelle ultime 3 notti, al massimo 90 minuti.
          */
@@ -346,6 +346,13 @@ object CoachConfig {
     object Sleep {
         /** Bisogno di sonno di default (ore), modificabile nel Profilo atleta. */
         const val DEFAULT_NEED_H = 7.5
+        /**
+         * Sonnellino: sessione che inizia dalle 10 in poi e finisce prima delle 20 dello stesso giorno, lunga meno di 3 ore.
+         * Non conta come sonno della notte (punteggio, prestazione, prontezza) e si toglie dal bisogno della notte dopo.
+         */
+        const val NAP_START_FROM_H = 10
+        const val NAP_END_BEFORE_H = 20
+        const val NAP_MAX_H = 3.0
         /** Pesi dei sotto-punteggi (si ridistribuiscono se le fasi mancano). */
         const val W_DURATION = 0.50
         const val W_DEEP = 0.20

@@ -1,6 +1,9 @@
 package it.andreaferra.hybridcoach.health
 
+import it.andreaferra.hybridcoach.summary.CoachConfig
 import kotlinx.serialization.Serializable
+import java.time.Instant
+import java.time.ZoneId
 
 /*
  * Calcolo del tempo effettivamente dormito. Funzioni pure (niente Android): testate in SleepCalcTest.
@@ -16,6 +19,19 @@ data class SleepStage(val startMs: Long, val endMs: Long, val type: Int)
 
 /** Una sessione di sonno con le sue fasi e l'app che l'ha scritta. */
 data class SleepSession(val startMs: Long, val endMs: Long, val stages: List<SleepStage>, val source: String)
+
+/**
+ * true se la sessione è un sonnellino: inizia dalle 10 in poi, finisce prima delle 20 dello stesso giorno
+ * e dura meno di 3 ore (costanti in CoachConfig.Sleep). Tutto il resto è sonno della notte.
+ */
+fun isNap(s: SleepSession, zone: ZoneId): Boolean {
+    val c = CoachConfig.Sleep
+    val start = Instant.ofEpochMilli(s.startMs).atZone(zone)
+    val end = Instant.ofEpochMilli(s.endMs).atZone(zone)
+    return start.toLocalDate() == end.toLocalDate() &&
+        start.hour >= c.NAP_START_FROM_H && end.hour < c.NAP_END_BEFORE_H &&
+        (s.endMs - s.startMs) < c.NAP_MAX_H * 3_600_000
+}
 
 /** Valori di SleepSessionRecord.STAGE_TYPE_*: copiati qui per non dipendere da Android nei test. */
 object StageType {
