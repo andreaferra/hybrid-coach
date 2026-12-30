@@ -18,6 +18,7 @@ import it.andreaferra.hybridcoach.work.WorkScheduler
 import it.andreaferra.hybridcoach.data.ManualActivity
 import it.andreaferra.hybridcoach.summary.ActivityKind
 import it.andreaferra.hybridcoach.summary.exportMarkdown
+import it.andreaferra.hybridcoach.data.ProfileLimits
 import it.andreaferra.hybridcoach.data.UserSettings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -226,11 +227,11 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     fun saveProfile(ftp: String, maxHr: String, sleepNeedH: String = "", lthr: String = "") {
         viewModelScope.launch {
             c.settings.saveProfile(
-                ftpW = ftp.trim().toIntOrNull()?.takeIf { it in 50..600 },
-                maxHr = maxHr.trim().toIntOrNull()?.takeIf { it in 120..230 },
+                ftpW = ftp.trim().toIntOrNull()?.takeIf { it in ProfileLimits.FTP_W },
+                maxHr = maxHr.trim().toIntOrNull()?.takeIf { it in ProfileLimits.MAX_HR },
                 // "7,5" o "7.5" ore → minuti; tra 5 e 11 ore
-                sleepNeedMin = sleepNeedH.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it in 5.0..11.0 }?.let { (it * 60).roundToInt() },
-                lthr = lthr.trim().toIntOrNull()?.takeIf { it in 100..210 },
+                sleepNeedMin = sleepNeedH.trim().replace(',', '.').toDoubleOrNull()?.let { (it * 60).roundToInt() }?.takeIf { it in ProfileLimits.SLEEP_NEED_MIN },
+                lthr = lthr.trim().toIntOrNull()?.takeIf { it in ProfileLimits.LTHR },
             )
         }
     }
@@ -298,15 +299,34 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
         _backupStatus.value = "Salvataggio…"
         viewModelScope.launch {
             _backupStatus.value = runCatching { c.backup.export(uri) }
-                .fold({ "Backup salvato: $it elementi" }, { "Errore: ${it.message}" })
+                .fold({
+                    if (it.verified) "Backup salvato e verificato: ${it.rows} elementi e le impostazioni"
+                    else "Backup scritto (${it.rows} elementi), ma non sono riuscito a rileggerlo: controlla il file prima di disinstallare l'app"
+                }, { "Errore: ${it.message}" })
         }
+    }
+
+    private val _restored = MutableStateFlow<UserSettings?>(null)
+    /** Impostazioni dopo un ripristino: la schermata riempie i campi e chiede il permesso per la notifica, poi chiama [restoredConsumed]. */
+    val restored: StateFlow<UserSettings?> = _restored.asStateFlow()
+
+    fun restoredConsumed() {
+        _restored.value = null
     }
 
     fun restoreBackup(uri: Uri) {
         _backupStatus.value = "Ripristino…"
         viewModelScope.launch {
-            _backupStatus.value = runCatching { c.backup.restore(uri) }
-                .fold({ if (it == 0) "Niente da aggiungere: i dati c'erano già" else "Ripristinati $it elementi" }, { "Errore: ${it.message}" })
+            _backupStatus.value = runCatching { c.backup.restore(uri) }.fold({ r ->
+                if (r.settingsChanged) {
+                    WorkScheduler.schedule(c.context, r.settings.morningNotification, r.settings.morningTimeMinute)
+                    _restored.value = r.settings
+                }
+                val done = listOfNotNull("${r.rows} elementi".takeIf { r.rows > 0 }, "le impostazioni mancanti".takeIf { r.settingsChanged })
+                (if (done.isEmpty()) "Niente da aggiungere: i dati c'erano già" else "Ripristinati ${done.joinToString(" e ")}") +
+                    (if (r.invalid > 0) ". Righe non valide scartate: ${r.invalid}" else "") +
+                    (if (r.settingsChanged) ". Reinserisci API key e accesso a MyWhoosh se mancano" else "")
+            }, { "Errore: ${it.message}" })
         }
     }
 
