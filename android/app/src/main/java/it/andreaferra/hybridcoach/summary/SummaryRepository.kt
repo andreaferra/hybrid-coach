@@ -420,7 +420,7 @@ class SummaryRepository(
             rhrBaseline = restingHrStatus(todayWindow.map { recoveryAllByDay[it]?.restingHr?.toDouble() })?.let(::rhrBaselineInfo),
             trainingStatus = status,
             strengthFitness = strengthLevel,
-            zoneTargets = loadToday?.let { zoneTargets(activitiesWithLoad, today, it.enduranceCtl) },
+            zoneTargets = loadToday?.let { zoneTargets(activitiesWithLoad, today, it.ctl) },
             whoop = whoop,
         )
     }

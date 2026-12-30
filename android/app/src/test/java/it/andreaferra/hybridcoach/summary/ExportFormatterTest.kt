@@ -82,7 +82,7 @@ class ExportFormatterTest {
         assertTrue(md, md.contains("| Data | Seduta | Durata min | RPE | Serie | Volume kg×rip | Carico | Fonte |"))
         assertTrue(md, md.contains("| Gambe | 52 | ≈7,5 | 18 | 6240 | ≈44 | Hevy |"))
         // per la forza IF e potenza non si applicano: "–", non "n.d."
-        assertTrue(md, md.contains("| ≈44 | RPE seduta | – | – | – | n.d. | – | Hevy |"))
+        assertTrue(md, md.contains("| ≈44 | RPE seduta | – | – | – | n.d. | Anaerobico/VO2max | Hevy |"))
     }
 
     @Test
