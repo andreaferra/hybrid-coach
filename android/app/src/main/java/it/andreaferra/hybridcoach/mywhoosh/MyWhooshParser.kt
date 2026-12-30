@@ -43,16 +43,29 @@ object MyWhooshParser {
 
     fun toActivity(o: JsonObject): MyWhooshActivity? {
         val id = str(o, "id", "_id", "Id", "activityId", "rideId") ?: return null
+        val duration = num(o, "duration", "Duration", "elapsedTime", "movingTime")?.toInt()
+            ?: str(o, "rideDuration")?.let { clockToSeconds(it) } ?: 0
         return MyWhooshActivity(
             id = id,
             name = str(o, "title", "name", "RideName", "rideName", "worldName") ?: "Attività MyWhoosh",
             startEpochSec = epochSeconds(o, "startDatetime", "date", "startTime", "createdAt", "StartTime", "start_time") ?: 0L,
-            durationSec = num(o, "duration", "Duration", "elapsedTime", "movingTime")?.toInt()
-                ?: str(o, "rideDuration")?.let { clockToSeconds(it) } ?: 0,
-            distanceM = num(o, "distance", "Distance", "distanceMeters")?.let { if (it in 0.0..500.0) it * 1000 else it } ?: 0.0,
+            durationSec = duration,
+            distanceM = num(o, "distance", "Distance", "distanceMeters")?.let { distanceMeters(it, duration) } ?: 0.0,
             avgPowerW = num(o, "avgPower", "averagePower", "AvgPower")?.toInt(),
             avgHr = num(o, "avgHeartRate", "averageHeartRate", "AvgHeartRate", "heartrate")?.toInt(),
         )
+    }
+
+    /**
+     * MyWhoosh a volte manda la distanza in km, a volte in metri. Un valore fino a 500 è in km solo se la velocità
+     * che ne risulta è da bici (5-70 km/h); altrimenti sono metri (400 m in 15' non sono 400 km). Senza durata
+     * resta la vecchia regola (fino a 500 = km).
+     */
+    fun distanceMeters(raw: Double, durationSec: Int): Double {
+        if (raw > 500.0 || raw < 0) return raw
+        if (durationSec <= 0) return raw * 1000
+        val kmh = raw / (durationSec / 3600.0)
+        return if (kmh in 5.0..70.0) raw * 1000 else raw
     }
 
     /** "01:02:03" / "62:03" / "3723" → secondi */

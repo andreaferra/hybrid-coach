@@ -249,7 +249,10 @@ class SummaryRepository(
         val dailyLoadsCache = dailyLoads(activitiesWithLoad, gym)
         val loadAll = loadSeries(
             dailyLoadsCache, activitiesFrom, today,
-            seedAtl = seed?.atl ?: 0.0, seedCtl = seed?.ctl ?: 0.0,
+            // Senza Intervals il totale parte dalla media del periodo come le forme per disciplina (non da 0:
+            // con carico costante dava ATL/CTL ≈ 1,36 "Alto" e TSB negativo invece di una situazione di regime)
+            seedAtl = seed?.atl ?: steadyCtlSeed(dailyLoadsCache, activitiesFrom, today) { it.total },
+            seedCtl = seed?.ctl ?: steadyCtlSeed(dailyLoadsCache, activitiesFrom, today) { it.total },
             // Forme per disciplina: aerobica dalla forma Intervals (solo bici) o dalla media del periodo; forza dalla media
             seedEnduranceCtl = seed?.ctl ?: steadyCtlSeed(dailyLoadsCache, activitiesFrom, today) { it.endurance },
             seedStrengthCtl = steadyCtlSeed(dailyLoadsCache, activitiesFrom, today) { it.strength },
@@ -380,7 +383,7 @@ class SummaryRepository(
             sleepHByDay = { recoveryAllByDay[it]?.sleepHours },
             napHByDay = { recoveryAllByDay[it]?.napHours },
             hrvByDay = { hrvByDay[it] },
-            rhrByDay = { recoveryAllByDay[it]?.restingHr?.toDouble() },
+            rhrByDay = { recoveryAllByDay[it]?.restingHr?.toDouble()?.takeIf { v -> v > 0 } },
             wakeMin = wakeMin,
         )
 

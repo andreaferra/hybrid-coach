@@ -59,11 +59,13 @@ data class TrainingStatus(
 private fun fmt1(v: Double) = "%.1f".format(Locale.ITALIAN, v)
 private fun pct(v: Double) = "${(v * 100).roundToInt()}%"
 
-/** Stato HRV come Garmin: Bassa (z < −1), Sbilanciata (|z| > 0,5), Bilanciata. */
-fun hrvStatusLabel(z: Double): String = when {
-    z < CoachConfig.TrainingStatus.HRV_LOW_Z -> "Bassa"
-    z < -CoachConfig.TrainingStatus.HRV_UNBALANCED_Z || z > -CoachConfig.TrainingStatus.HRV_LOW_Z -> "Sbilanciata"
-    else -> "Bilanciata"
+/** Stato HRV come Garmin: Bassa (z < −1,5), Sbilanciata (−1,5..−1 o > +1,5), Bilanciata. */
+fun hrvStatusLabel(z: Double): String = with(CoachConfig.TrainingStatus) {
+    when {
+        z < HRV_LOW_Z -> "Bassa"
+        z < HRV_UNBALANCED_LOW_Z || z > HRV_UNBALANCED_HIGH_Z -> "Sbilanciata"
+        else -> "Bilanciata"
+    }
 }
 
 /** Livello del carico acuto da ATL / CTL. */
@@ -169,8 +171,8 @@ fun loadFocus(activities: List<ActivityItem>, today: LocalDate): LoadFocus? {
     val from = today.minusDays(c.FOCUS_DAYS - 1)
     var low = 0.0; var high = 0.0; var ana = 0.0
     activities.filter { it.kind.endurance && !it.date.isBefore(from) && !it.date.isAfter(today) }.forEach { a ->
-        val load = a.load?.toDouble() ?: return@forEach
-        val (l, h, an) = bandLoads(load, a.zones)
+        // Senza carico della fonte si usa la stima (come nella forma), altrimenti l'uscita sparirebbe dal Load Focus
+        val (l, h, an) = bandLoads(activityLoad(a), a.zones)
         low += l; high += h; ana += an
     }
     val total = low + high + ana

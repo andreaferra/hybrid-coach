@@ -269,12 +269,13 @@ fun nightSleepScore(night: SleepNightInput, needH: Double): SleepBreakdown {
     val duration = sleepDurationScore(night.hours, needH)
     night.deviceScore?.let { return SleepBreakdown(it.coerceIn(0.0, 100.0), duration, null, null, null) }
     val st = night.stages?.takeIf { it.deep + it.light + it.rem > 0 }
-    val deep = st?.let { interpolate(it.deep.toDouble(), c.DEEP_POINTS) }
+    // Profondo = 0 come REM = 0: l'orologio non l'ha distinto, dato mancante (non "zero sonno profondo")
+    val deep = st?.takeIf { it.deep > 0 }?.let { interpolate(it.deep.toDouble(), c.DEEP_POINTS) }
     val rem = st?.takeIf { it.rem > 0 && it.asleep > 0 }?.let { interpolate(it.rem.toDouble() / it.asleep, c.REM_POINTS) }
     val eff = st?.takeIf { it.asleep > 0 }?.let { interpolate(it.asleep.toDouble() / (it.asleep + it.awake), c.EFFICIENCY_POINTS) }
     val parts = listOfNotNull(duration to c.W_DURATION, deep?.let { it to c.W_DEEP }, rem?.let { it to c.W_REM }, eff?.let { it to c.W_EFFICIENCY })
     var score = parts.sumOf { it.first * it.second } / parts.sumOf { it.second }
-    if (st != null && st.deep < c.DEEP_CAP_BELOW_MIN) score = minOf(score, c.DEEP_CAP_SCORE)
+    if (st != null && st.deep > 0 && st.deep < c.DEEP_CAP_BELOW_MIN) score = minOf(score, c.DEEP_CAP_SCORE)
     return SleepBreakdown(score, duration, deep, rem, eff)
 }
 
@@ -450,7 +451,7 @@ fun computeReadiness(input: ReadinessInput): Readiness? {
         add("Forza", sc, r.STRENGTH_K * (100 - sc), detail)
     }
 
-    if (c.size < r.MIN_COMPONENTS) return null
+    if (c.size < r.MIN_COMPONENTS || c.none { it.name in r.PHYSIO_COMPONENTS }) return null
     val score = (100 - c.sumOf { it.penalty }).coerceIn(1, 100)
     // Il fattore che toglie di più, come il messaggio di Garmin
     c.filter { it.penalty >= 10 }.maxByOrNull { it.penalty }?.let { notes.add(0, "Pesa di più: ${it.name.lowercase()} (−${it.penalty})") }

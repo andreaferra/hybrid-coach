@@ -105,7 +105,7 @@ fun todayZ(series: List<Double?>, minSd: Double, minValues: Int): Double? {
  */
 fun whoopRecovery(hrvMs: List<Double?>, restingHr: List<Double?>, sleepPerformance: Double?): WhoopRecovery? = with(CoachConfig.Whoop) {
     val hrvZ = todayZ(hrvMs.map { v -> v?.takeIf { it > 0 }?.let { ln(it) } }, RECOVERY_MIN_SD_LN_HRV, RECOVERY_MIN_BASELINE) ?: return null
-    val rhrZ = todayZ(restingHr, RECOVERY_MIN_SD_RHR, RECOVERY_MIN_BASELINE)
+    val rhrZ = todayZ(restingHr.map { v -> v?.takeIf { it > 0 } }, RECOVERY_MIN_SD_RHR, RECOVERY_MIN_BASELINE)
     val x = RECOVERY_OFFSET + RECOVERY_K_HRV * hrvZ - RECOVERY_K_RHR * (rhrZ ?: 0.0) +
         RECOVERY_K_SLEEP * ((sleepPerformance ?: RECOVERY_SLEEP_REF) - RECOVERY_SLEEP_REF)
     val pct = (100 * normalCdf(x)).roundToInt().coerceIn(1, 99)
@@ -186,8 +186,10 @@ fun whoopSummary(
     val c = CoachConfig.Whoop
     fun strain(d: LocalDate) = strainFromLoad(loadByDay(d))
     /** Bisogno della notte che finisce la mattina di [d]: strain del giorno prima e notti prima di quella. */
+    /** Sonno di un giorno per il debito: notte + sonnellini (un riposino recupera anche il debito, non solo il bisogno). */
+    fun restH(d: LocalDate) = sleepHByDay(d)?.let { it + (napHByDay(d) ?: 0.0) }
     fun needForNightEnding(d: LocalDate) = sleepNeed(
-        baseNeedH, strain(d.minusDays(1)), (1..c.SLEEP_DEBT_NIGHTS).map { sleepHByDay(d.minusDays(it.toLong())) },
+        baseNeedH, strain(d.minusDays(1)), (1..c.SLEEP_DEBT_NIGHTS).map { restH(d.minusDays(it.toLong())) },
         napHByDay(d.minusDays(1)),
     )
     fun recovery(d: LocalDate): WhoopRecovery? {
@@ -203,7 +205,8 @@ fun whoopSummary(
     val rec = recovery(today)
     val target = rec?.let { strainTarget(it.pct, ctl) }
     val tonight = sleepNeed(
-        baseNeedH, strain(today), (0 until c.SLEEP_DEBT_NIGHTS).map { sleepHByDay(today.minusDays(it.toLong())) }, napHByDay(today),
+        baseNeedH, strain(today), listOf(sleepHByDay(today)) + (1 until c.SLEEP_DEBT_NIGHTS).map { restH(today.minusDays(it.toLong())) },
+        napHByDay(today),
     )
     return WhoopSummary(
         today = WhoopToday(

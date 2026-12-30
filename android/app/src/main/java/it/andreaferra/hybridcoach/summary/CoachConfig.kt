@@ -24,8 +24,12 @@ object CoachConfig {
      *   9 = ritaratura con un giorno a HRV bilanciata: sonno meno severo, HRV bassa più pesante, DS settimanale
      *  10 = Load Focus pesato per intensità (un minuto sopra soglia carica più di uno di fondo) e obiettivi per fascia
      *  11 = calcoli stile WHOOP: strain 0-21, strain target, bisogno di sonno dinamico, recovery %
+     *  12 = sonnellini separati, Load Focus tarato su Garmin e assegnato per beneficio principale dell'uscita,
+     *       stato HRV come Garmin, correzioni dal controllo dei calcoli (carico stimato nel Load Focus, prontezza
+     *       senza dati fisiologici, partenza della forma, FC a riposo 0, sonno profondo 0, sonnellino nel debito)
+     *       (le versioni 12 e 13 annunciate in precedenza non erano state applicate)
      */
-    const val FORMULA_VERSION = 11
+    const val FORMULA_VERSION = 12
 
     /** Export per AI: vedi ExportFormatter.kt. */
     object Export {
@@ -138,9 +142,25 @@ object CoachConfig {
         const val RATIO_PEAK_MAX = 0.95
         /** Detraining: forma scesa sotto il 75% di quella di 4 settimane fa, con carico basso. */
         const val DETRAINING_CTL_FRACTION = 0.75
-        /** HRV: sotto la baseline di oltre 1 DS = "Bassa" (Garmin: stato HRV basso); tra 0,5 e 1 DS o sopra +1 = "Sbilanciata". */
-        const val HRV_LOW_Z = -1.0
-        const val HRV_UNBALANCED_Z = 0.5
+        /**
+         * Stato HRV come Garmin, con la DS delle medie settimanali (la stessa della prontezza): sotto −1,5 DS = "Bassa"
+         * (come la penalità "HRV bassa" della prontezza); tra −1,5 e −1 o sopra +1,5 = "Sbilanciata"; altrimenti
+         * "Bilanciata". Con le soglie di prima (±0,5 / +1) a 37 ms in un range 31-37 l'app diceva "Sbilanciata",
+         * Garmin "Bilanciato".
+         */
+        const val HRV_LOW_Z = -1.5
+        const val HRV_UNBALANCED_LOW_Z = -1.0
+        const val HRV_UNBALANCED_HIGH_Z = 1.5
+
+        /**
+         * Load Focus per **beneficio principale** dell'uscita, come Garmin (Base → aerobico basso, Tempo/Soglia →
+         * aerobico alto, VO2max/Anaerobico → anaerobico): tutto il carico dell'uscita va in una sola fascia.
+         * Anaerobica: almeno 3 minuti e il 10% del tempo sopra soglia; aerobica alta: almeno il 25% del tempo
+         * in Z3 o più; altrimenti aerobica bassa.
+         */
+        const val BENEFIT_ANAEROBIC_MIN_SEC = 180
+        const val BENEFIT_ANAEROBIC_SHARE = 0.10
+        const val BENEFIT_HIGH_SHARE = 0.25
         /** VO2max: variazione (media ultimi 7 gg contro media di 4-5 settimane fa) che conta come aumento/calo. */
         const val VO2_CHANGE = 1.0
         const val VO2_TREND_DAYS = 28L
@@ -171,12 +191,13 @@ object CoachConfig {
         /**
          * Load Focus: ultime 4 settimane; quota del carico aerobico per fascia, range ottimali.
          * Tarati sul Load Focus di Garmin di Andrea (1-28/12/2026: bassa 356 in range 153-419, alta 246 in range
-         * 324-597, anaerobica 73 in range ~0-266, totale 675): per Garmin l'aerobico alto è la quota più grande,
-         * non la più piccola. In quote del carico: bassa 25-55%, alta 45-75%, anaerobica 3-30%
+         * 324-597, anaerobica 73 in range ~0-266, totale 675; 3-30/12: bassa 334 in 123-334, alta 246 in 265-477,
+         * anaerobica 54 in ~0-212, totale 634): per Garmin l'aerobico alto è la quota più grande,
+         * non la più piccola. In quote del carico: bassa 20-55%, alta 45-75%, anaerobica 3-30%
          * (con le quote di prima, 55-75 / 20-35 / 5-15, l'app diceva "tutto ok" mentre Garmin "manca aerobico alto").
          */
         const val FOCUS_DAYS = 28L
-        val FOCUS_LOW_RANGE = 0.25..0.55
+        val FOCUS_LOW_RANGE = 0.20..0.55
         val FOCUS_HIGH_RANGE = 0.45..0.75
         val FOCUS_ANAEROBIC_RANGE = 0.03..0.30
     }
@@ -271,6 +292,8 @@ object CoachConfig {
     object Readiness {
         /** Componenti minimi con dati per dare un punteggio. */
         const val MIN_COMPONENTS = 2
+        /** Almeno uno tra sonno di stanotte, HRV e FC a riposo: senza dati fisiologici la prontezza non si calcola. */
+        val PHYSIO_COMPONENTS = setOf("Sonno stanotte", "HRV", "FC a riposo")
 
         /** Sonno di stanotte (punteggio 0-100, Garmin o calcolato): penalità = 0,97 × (82 − punteggio), se sotto 82. */
         const val SLEEP_REF = 82.0
