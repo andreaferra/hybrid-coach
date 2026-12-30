@@ -1,5 +1,10 @@
 # Compila e testa a ogni push su main (o a mano da Actions > Build APK > Run workflow).
 # Pubblica l'APK release firmato nella pagina Releases del repo (comodo da scaricare dal telefono).
+#
+# Sicurezza:
+#  - la chiave di firma arriva SOLO dai segreti del repo: se mancano la build si ferma (vedi android/signing/README.md);
+#  - i segreti sono visibili solo ai passi che li usano, e il job che esegue Gradle non può scrivere nel repo;
+#  - le action sono bloccate al commit esatto: un tag si può spostare, un hash no.
 name: Build APK
 
 on:
@@ -7,70 +12,127 @@ on:
     branches: [main]
   workflow_dispatch:
 
-permissions:
-  contents: write
+permissions: {}
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     defaults:
       run:
         working-directory: android
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with:
           distribution: temurin
           java-version: "17"
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
 
-      # Facoltativo: chiave di firma dai segreti del repo (altrimenti si usa signing/hybridcoach.keystore)
-      - name: Chiave di firma dai segreti
-        env:
-          KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
-        if: env.KEYSTORE_B64 != ''
-        run: |
-          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
-          echo "SIGNING_KEYSTORE_PATH=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
-          echo "SIGNING_STORE_PASSWORD=${{ secrets.SIGNING_STORE_PASSWORD }}" >> "$GITHUB_ENV"
-          echo "SIGNING_KEY_ALIAS=${{ secrets.SIGNING_KEY_ALIAS }}" >> "$GITHUB_ENV"
-          echo "SIGNING_KEY_PASSWORD=${{ secrets.SIGNING_KEY_PASSWORD }}" >> "$GITHUB_ENV"
-
-      - name: Test e compilazione APK release
+      - name: Test
         run: |
           chmod +x gradlew
           set -o pipefail
-          ./gradlew testDebugUnitTest assembleRelease 2>&1 | tee "$RUNNER_TEMP/build.log"
-          cp app/build/outputs/apk/release/app-release.apk "app/build/outputs/apk/release/hybrid-coach-${{ github.run_number }}.apk"
+          ./gradlew testDebugUnitTest 2>&1 | tee "$RUNNER_TEMP/build.log"
 
-      # Se fallisce, gli errori di compilazione e dei test finiscono in un commento sul commit (più facile da leggere)
-      - name: Errori in un commento sul commit
-        if: failure()
+      - name: Controllo della chiave di firma
         env:
-          GH_TOKEN: ${{ github.token }}
+          KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+          # Impronta della vecchia chiave, finita nel repo pubblico: non va mai più usata
+          OLD_CERT: "1E:B8:9C:20:AD:91:38:F4:29:E9:6C:72:3D:22:B6:9E:6E:ED:A5:C8:86:33:71:15:55:B3:7F:BF:DE:28:3D:1D"
         run: |
-          {
-            echo "### Build ${{ github.run_number }} fallita"
-            echo '```'
-            grep -E "^e: |error:|FAILED|Exception|expected:|AssertionError|What went wrong" -A3 "$RUNNER_TEMP/build.log" | head -150
-            echo '```'
-          } > "$RUNNER_TEMP/comment.md"
-          gh api "repos/${{ github.repository }}/commits/${{ github.sha }}/comments" -F body=@"$RUNNER_TEMP/comment.md"
+          fail() { echo "error: $1" | tee -a "$RUNNER_TEMP/build.log"; exit 1; }
+          for v in KEYSTORE_B64 STORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            [ -n "${!v}" ] || fail "manca un segreto per la firma ($v): vedi android/signing/README.md"
+          done
+          umask 077
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.keystore" || fail "SIGNING_KEYSTORE_BASE64 non è un base64 valido"
+          CERT=$(keytool -list -v -keystore "$RUNNER_TEMP/release.keystore" -storepass:env STORE_PASSWORD -alias "$KEY_ALIAS" 2>/dev/null | grep "SHA256:" | head -1 | sed 's/.*SHA256: *//') || true
+          [ -n "$CERT" ] || fail "keystore, password o alias non corrispondono"
+          [ "$CERT" != "$OLD_CERT" ] || fail "questa è la vecchia chiave pubblica: generane una nuova"
+          echo "Firma con il certificato $CERT"
 
-      - uses: actions/upload-artifact@v4
+      - name: Compilazione APK release firmato
+        env:
+          SIGNING_KEYSTORE_PATH: ${{ runner.temp }}/release.keystore
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          set -o pipefail
+          ./gradlew assembleRelease 2>&1 | tee -a "$RUNNER_TEMP/build.log"
+          cp app/build/outputs/apk/release/app-release.apk "app/build/outputs/apk/release/hybrid-coach-$GITHUB_RUN_NUMBER.apk"
+
+      - name: Cancella la chiave
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.keystore"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: hybrid-coach-release
           path: android/app/build/outputs/apk/release/hybrid-coach-*.apk
           if-no-files-found: error
 
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: failure()
+        with:
+          name: build-log
+          path: ${{ runner.temp }}/build.log
+          if-no-files-found: ignore
+
+  # Job separati: possono scrivere nel repo, ma non eseguono il codice del progetto né vedono la chiave
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: hybrid-coach-release
+
       - name: Pubblica come Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           tag_name: build-${{ github.run_number }}
           # Il tag punta al commit compilato (senza, GitHub lo mette su main anche per i build dei rami)
           target_commitish: ${{ github.sha }}
           name: Build ${{ github.run_number }}
+          body: |
+            Se Android dice "App non installata", hai ancora una versione firmata con la vecchia chiave:
+            salva il backup dalle Impostazioni, controlla che sia verificato, disinstalla, installa questa e ripristina.
           prerelease: true
-          files: android/app/build/outputs/apk/release/hybrid-coach-*.apk
+          files: hybrid-coach-*.apk
+          fail_on_unmatched_files: true
+
+  # Se la build fallisce, gli errori finiscono in un commento sul commit (più facile da leggere)
+  report:
+    needs: build
+    if: failure()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: build-log
+
+      - name: Errori in un commento sul commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "### Build $GITHUB_RUN_NUMBER fallita"
+            echo '```'
+            grep -E "^e: |error:|FAILED|Exception|expected:|AssertionError|What went wrong" -A3 build.log | head -150
+            echo '```'
+          } > comment.md
+          gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/comments" -F body=@comment.md

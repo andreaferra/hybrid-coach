@@ -398,8 +398,10 @@ object Help {
     )
     val UPDATES = HelpText(
         "Aggiornamenti",
-        "Ogni modifica pubblicata crea una nuova build sulla pagina Releases di GitHub. Le build dalla 15 in poi " +
-            "si installano sopra la precedente senza perdere i dati.\n\n" +
+        "Ogni modifica pubblicata crea una nuova build sulla pagina Releases di GitHub, che si installa sopra la precedente " +
+            "senza perdere i dati.\n\n" +
+            "Se Android dice \"App non installata\", la versione sul telefono è firmata con la vecchia chiave: salva il backup, " +
+            "controlla che sia verificato, disinstalla, installa la nuova e ripristina.\n\n" +
             "Il repo è pubblico: il controllo funziona senza token (un token salvato si usa solo se ancora valido). " +
             "Senza token puoi sempre aprire la pagina download."
     )
