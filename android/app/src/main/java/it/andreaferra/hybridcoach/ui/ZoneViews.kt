@@ -79,7 +79,7 @@ fun ZoneTargetsCard(t: ZoneTargets) {
             modifier = Modifier.fillMaxWidth().background(HcColors.Tile, RoundedCornerShape(12.dp)).padding(12.dp),
         )
         Text(
-            "Carico aerobico 4 settimane: ${t.total} (consigliato ${t.totalMin}-${t.totalMax} con forma aerobica ${t.ctl})",
+            "Carico 4 settimane: ${t.total} (sport aerobici e palestra, camminate escluse, come Garmin)",
             style = MaterialTheme.typography.labelSmall, color = HcColors.Muted,
         )
     }

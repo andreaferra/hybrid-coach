@@ -74,6 +74,8 @@ data class ActivityItem(
      * servono per il beneficio principale come Garmin, che lo decide dalla FC (EPOC), non dalla potenza.
      */
     val hrZones: IntensitySplit? = null,
+    /** Beneficio principale calcolato da [withZones] (serve la FC massima del profilo): vedi [benefit]. */
+    val benefitBand: ZoneBand? = null,
     /** Le tre fasce dalla **potenza** (zone di potenza di Intervals): decidono il beneficio anaerobico. */
     val powerZones: IntensitySplit? = null,
     /** Bici con potenza: IF = potenza (NP o media) / FTP usata per il carico. */

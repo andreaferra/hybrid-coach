@@ -54,6 +54,35 @@ class ZoneTargetsTest {
     }
 
     @Test
+    fun `tarato su Garmin 3-30 dicembre - palestra dentro, camminate fuori, alto da FC media 80 per cento`() {
+        fun bike(d: Long, load: Int, hr: Int) = withZones(ride(d, load, null).copy(avgHr = hr), maxHr = 170, ftpW = 180)
+        // Garmin: Tempo 11/12 (FC 138), 15/12 (140), 18/12 (136); Base 30/12 (134), MTB 16/12 (132); Recupero 22/12 (115)
+        assertEquals(ZoneBand.HIGH, bike(1, 109, 138).benefit)
+        assertEquals(ZoneBand.HIGH, bike(1, 74, 140).benefit)
+        assertEquals(ZoneBand.HIGH, bike(1, 92, 136).benefit)
+        assertEquals(ZoneBand.LOW, bike(1, 78, 134).benefit)
+        assertEquals(ZoneBand.LOW, bike(1, 17, 115).benefit)
+        // Palestra: Base, anaerobica se RPE ≥ 7 (20/12); camminata esclusa
+        val gym = ride(2, 35, null).copy(kind = ActivityKind.STRENGTH, sessionRpe = 5.5)
+        val hardGym = ride(3, 29, null).copy(kind = ActivityKind.STRENGTH, sessionRpe = 7.2)
+        val walk = ride(4, 20, null).copy(kind = ActivityKind.WALK)
+        val t = zoneTargets(listOf(bike(1, 92, 136), gym, hardGym, walk), today, 30.0)!!
+        assertEquals(listOf(35, 92, 29), t.bands.map { it.load })
+        assertEquals(156, t.total)
+    }
+
+    @Test
+    fun `con la FC di soglia di Garmin (SAFC 158) - Tempo dall'85,5 per cento della soglia`() {
+        fun bike(hr: Int) = withZones(ride(1, 70, null).copy(avgHr = hr), maxHr = 177, ftpW = 185, thresholdHr = 158).benefit
+        assertEquals(ZoneBand.HIGH, bike(136)) // 18/12, Tempo per Garmin
+        assertEquals(ZoneBand.HIGH, bike(140)) // 15/12
+        assertEquals(ZoneBand.LOW, bike(134))  // 30/12, Base
+        assertEquals(ZoneBand.LOW, bike(132))  // 16/12, Base
+        // Con FC max 177 senza soglia l'80% (142) avrebbe messo tutto in Base: per questo serve la soglia
+        assertEquals(ZoneBand.LOW, withZones(ride(1, 70, null).copy(avgHr = 138), maxHr = 177, ftpW = 185).benefit)
+    }
+
+    @Test
     fun `uscita senza carico della fonte - conta con la stima`() {
         val noLoad = ride(1, 0, null).copy(load = null) // 1 h di bici: 55 punti stimati
         val t = zoneTargets(listOf(noLoad), today, 30.0)!!
@@ -63,10 +92,10 @@ class ZoneTargetsTest {
     @Test
     fun `range dalle 4 settimane e dalla forma - CTL 50`() {
         val t = zoneTargets(emptyList(), today, 50.0)!!
-        // 4 settimane: 1400-1680 punti; bassa 20-55%, alta 45-75%, anaerobica 3-30%
+        // 4 settimane: 1400-1680 punti; bassa 20-55%, alta 45-75%, anaerobica 2-30%
         assertEquals(1400, t.totalMin)
         assertEquals(1680, t.totalMax)
-        assertEquals(listOf(280 to 924, 630 to 1260, 42 to 504), t.bands.map { it.minLoad to it.maxLoad })
+        assertEquals(listOf(280 to 924, 630 to 1260, 28 to 504), t.bands.map { it.minLoad to it.maxLoad })
         // Mancano 630 punti di alta = 7 h 52 min a 80 punti all'ora
         assertEquals(630 * 3600 / 80, t.bands[1].missingSec)
     }
@@ -94,13 +123,13 @@ class ZoneTargetsTest {
     }
 
     @Test
-    fun `tutto nel range, eccesso di anaerobica, palestra esclusa`() {
-        // CTL 20: totale 560-672; bassa 112-370, alta 252-504, anaerobica 17-202
+    fun `tutto nel range, eccesso di anaerobica, camminata esclusa`() {
+        // Range = quote del carico fatto (700): bassa 140-385, alta 315-525, anaerobica 21-210
         val ok = listOf(ride(1, 300, IntensitySplit(2880, 0, 0)), ride(3, 350, IntensitySplit(0, 3600, 0)), ride(5, 50, IntensitySplit(0, 0, 600)))
-        val t = zoneTargets(ok + ride(2, 500, null, ActivityKind.STRENGTH), today, 20.0)!!
+        val t = zoneTargets(ok + ride(2, 500, null, ActivityKind.WALK), today, 20.0)!!
         assertTrue(t.bands.all { it.reached })
         assertEquals("Allenamento equilibrato: tutte e tre le zone nel range.", t.message)
-        val tooHard = zoneTargets(ok + ride(6, 200, IntensitySplit(0, 0, 3600)), today, 20.0)!!
+        val tooHard = zoneTargets(ok + ride(6, 400, IntensitySplit(0, 0, 3600)), today, 20.0)!!
         assertTrue(tooHard.message, "Anaerobica in eccesso" in tooHard.message)
         assertNull(zoneTargets(ok, today, 5.0))
     }

@@ -29,8 +29,10 @@ object CoachConfig {
      *       senza dati fisiologici, partenza della forma, FC a riposo 0, sonno profondo 0, sonnellino nel debito)
      *       (le versioni 12 e 13 annunciate in precedenza non erano state applicate)
      *  13 = beneficio principale come Garmin: bassa/alta dalle zone di FC, anaerobico dalle zone di potenza
+     *  14 = Load Focus tarato uscita per uscita su Garmin (3-30/12): palestra inclusa, camminate escluse,
+     *       aerobico alto se FC media ≥ 85,5% della FC di soglia (o 80% della massima)
      */
-    const val FORMULA_VERSION = 13
+    const val FORMULA_VERSION = 14
 
     /** Export per AI: vedi ExportFormatter.kt. */
     object Export {
@@ -162,6 +164,27 @@ object CoachConfig {
         const val BENEFIT_ANAEROBIC_MIN_SEC = 180
         const val BENEFIT_ANAEROBIC_SHARE = 0.10
         const val BENEFIT_HIGH_SHARE = 0.25
+
+        /**
+         * Tarato sulla lista "Carico di esercizio" di Garmin di Andrea (3-30/12/2026), uscita per uscita:
+         * - bici "Tempo" per Garmin con FC media 136-140 (11, 15, 18/12), "Base" con 132-134 (16, 30/12) e "Recupero"
+         *   sotto 120: aerobico alto se la **FC media è almeno l'80% della massima** (136 su 170). Sbaglia solo il 29/12
+         *   (139, Base per Garmin). Il tempo in Z3+ (25%) metteva in alto anche le uscite di fondo: resta solo come
+         *   riserva senza FC media;
+         * - la **palestra** conta nel Load Focus (le "0 km attività" di Garmin): Base, anaerobica se RPE della seduta
+         *   ≥ 7 (20/12; il 6/12 resta Base: lunga ma a RPE 4);
+         * - le **camminate** no: quelle rilevate in automatico (Health Connect) Garmin non le conta.
+         * Risultato sul periodo: 57/40/3 contro 53/39/8 di Garmin (prima 49/51/0), con "manca aerobico alto" come Garmin
+         * (anaerobica minima 2%: con 3% le 29 di palestra su 1003 risultavano "mancanti", Garmin le dà nel range).
+         */
+        const val BENEFIT_HIGH_HR_PCT = 0.80
+        /**
+         * Con la FC di soglia (SAFC di Garmin 158, zone "in base alla SAFC") la regola è più vicina a Garmin:
+         * Tempo se la FC media è almeno l'85,5% della soglia (135); le uscite Tempo erano all'86-89%,
+         * le Base all'83-85%. La regola dell'80% della FC max resta solo senza FC di soglia.
+         */
+        const val BENEFIT_HIGH_LTHR_PCT = 0.855
+        const val BENEFIT_STRENGTH_ANAEROBIC_RPE = 7.0
         /** VO2max: variazione (media ultimi 7 gg contro media di 4-5 settimane fa) che conta come aumento/calo. */
         const val VO2_CHANGE = 1.0
         const val VO2_TREND_DAYS = 28L
@@ -194,13 +217,13 @@ object CoachConfig {
          * Tarati sul Load Focus di Garmin di Andrea (1-28/12/2026: bassa 356 in range 153-419, alta 246 in range
          * 324-597, anaerobica 73 in range ~0-266, totale 675; 3-30/12: bassa 334 in 123-334, alta 246 in 265-477,
          * anaerobica 54 in ~0-212, totale 634): per Garmin l'aerobico alto è la quota più grande,
-         * non la più piccola. In quote del carico: bassa 20-55%, alta 45-75%, anaerobica 3-30%
+         * non la più piccola. In quote del carico: bassa 20-55%, alta 45-75%, anaerobica 2-30%
          * (con le quote di prima, 55-75 / 20-35 / 5-15, l'app diceva "tutto ok" mentre Garmin "manca aerobico alto").
          */
         const val FOCUS_DAYS = 28L
         val FOCUS_LOW_RANGE = 0.20..0.55
         val FOCUS_HIGH_RANGE = 0.45..0.75
-        val FOCUS_ANAEROBIC_RANGE = 0.03..0.30
+        val FOCUS_ANAEROBIC_RANGE = 0.02..0.30
     }
 
     /**

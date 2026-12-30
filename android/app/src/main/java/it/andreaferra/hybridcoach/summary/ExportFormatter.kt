@@ -218,7 +218,7 @@ fun exportMarkdown(summary: Summary, goal: String, generatedOn: LocalDate, quest
 
     summary.zoneTargets?.let { t ->
         appendLine("## Obiettivi per zona (Load Focus, ultime 4 settimane)")
-        appendLine("Carico aerobico consigliato ${t.totalMin}-${t.totalMax} (forma aerobica ${t.ctl} × 28 × 1,0-1,2), fatto ${t.total}.")
+        appendLine("Carico delle 4 settimane: ${t.total} (sport aerobici e palestra, camminate escluse, come il Load Focus di Garmin); range = quote di questo carico.")
         appendLine()
         appendLine("| Zona | Carico 4 sett. | Range ottimale | Stato |")
         appendLine("|---|---|---|---|")

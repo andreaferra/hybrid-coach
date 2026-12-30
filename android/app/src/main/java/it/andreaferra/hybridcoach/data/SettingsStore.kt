@@ -35,6 +35,8 @@ data class UserSettings(
     val maxHr: Int? = null,
     /** Ore di sonno di cui l'atleta ha bisogno (prontezza); null = 7,5 h. */
     val sleepNeedH: Double? = null,
+    /** FC di soglia (SAFC/LTHR di Garmin); null = stimata da riposo + 85% della riserva. */
+    val lthr: Int? = null,
 ) {
     val intervalsConfigured get() = intervalsAthleteId.isNotBlank() && intervalsApiKey.isNotBlank()
     val hevyConfigured get() = hevyApiKey.isNotBlank()
@@ -67,6 +69,7 @@ class SettingsStore(private val context: Context) {
         val maxHr = intPreferencesKey("max_hr")
         /** Bisogno di sonno in minuti (intero: più semplice da salvare di un decimale). */
         val sleepNeedMin = intPreferencesKey("sleep_need_min")
+        val lthr = intPreferencesKey("lthr")
     }
 
     val settings: Flow<UserSettings> = context.dataStore.data.map { it.toSettings() }
@@ -106,8 +109,9 @@ class SettingsStore(private val context: Context) {
     }
 
     /** Profilo atleta per il calcolo del carico; null = cancella il valore (si torna a quello di Intervals). */
-    suspend fun saveProfile(ftpW: Int?, maxHr: Int?, sleepNeedMin: Int? = null) {
+    suspend fun saveProfile(ftpW: Int?, maxHr: Int?, sleepNeedMin: Int? = null, lthr: Int? = null) {
         context.dataStore.edit {
+            if (lthr != null) it[Keys.lthr] = lthr else it.remove(Keys.lthr)
             if (ftpW != null) it[Keys.ftp] = ftpW else it.remove(Keys.ftp)
             if (maxHr != null) it[Keys.maxHr] = maxHr else it.remove(Keys.maxHr)
             if (sleepNeedMin != null) it[Keys.sleepNeedMin] = sleepNeedMin else it.remove(Keys.sleepNeedMin)
@@ -194,5 +198,6 @@ class SettingsStore(private val context: Context) {
         hevyApiKey = this[Keys.hevyKeyEnc]?.let { SecretBox.decrypt(it) } ?: "",
         maxHr = this[Keys.maxHr],
         sleepNeedH = this[Keys.sleepNeedMin]?.let { it / 60.0 },
+        lthr = this[Keys.lthr],
     )
 }

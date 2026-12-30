@@ -96,6 +96,7 @@ fun SettingsScreen(vm: SettingsViewModel, exportVm: ExportViewModel) {
     var ftp by rememberSaveable { mutableStateOf("") }
     var maxHr by rememberSaveable { mutableStateOf("") }
     var sleepNeed by rememberSaveable { mutableStateOf("") }
+    var lthr by rememberSaveable { mutableStateOf("") }
     var profileLoaded by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(saved) {
@@ -103,8 +104,9 @@ fun SettingsScreen(vm: SettingsViewModel, exportVm: ExportViewModel) {
             athleteId = saved.intervalsAthleteId; goal = saved.goal; mwEmail = saved.myWhooshEmail
             loaded = true
         }
-        if (!profileLoaded && (saved.ftpW != null || saved.maxHr != null || saved.sleepNeedH != null)) {
+        if (!profileLoaded && (saved.ftpW != null || saved.maxHr != null || saved.sleepNeedH != null || saved.lthr != null)) {
             ftp = saved.ftpW?.toString().orEmpty(); maxHr = saved.maxHr?.toString().orEmpty()
+            lthr = saved.lthr?.toString().orEmpty()
             sleepNeed = saved.sleepNeedH?.let { "%.1f".format(Locale.ITALIAN, it).removeSuffix(",0") }.orEmpty()
             profileLoaded = true
         }
@@ -288,12 +290,17 @@ fun SettingsScreen(vm: SettingsViewModel, exportVm: ExportViewModel) {
                 )
             }
             OutlinedTextField(
+                lthr, { lthr = it.filter(Char::isDigit).take(3) }, label = { Text("FC di soglia (bpm, vuoto = stimata)") }, singleLine = true,
+                trailingIcon = { InfoButton(Help.LTHR) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
                 sleepNeed, { sleepNeed = it.filter { c -> c.isDigit() || c == ',' || c == '.' }.take(4) },
                 label = { Text("Bisogno di sonno (ore, vuoto = 7,5)") }, singleLine = true,
                 trailingIcon = { InfoButton(Help.SLEEP_NEED) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(),
             )
-            Button(onClick = { vm.saveProfile(ftp, maxHr, sleepNeed); confirm("Profilo atleta salvato ✓") }) { Text("Salva") }
+            Button(onClick = { vm.saveProfile(ftp, maxHr, sleepNeed, lthr); confirm("Profilo atleta salvato ✓") }) { Text("Salva") }
         }
 
         // ── Export per AI (usa l'obiettivo salvato) ──

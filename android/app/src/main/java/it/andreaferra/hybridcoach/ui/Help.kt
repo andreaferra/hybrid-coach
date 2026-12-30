@@ -145,6 +145,13 @@ object Help {
             "(es. \"granfondo di 120 km a maggio\", \"perdere 3 kg mantenendo la forza\"). " +
             "Si salva nelle impostazioni (riquadro Obiettivo) e si usa per tutti gli export.",
     )
+    val LTHR = HelpText(
+        "FC di soglia (bpm)",
+        "La frequenza cardiaca alla soglia anaerobica: su Garmin è la \"SAFC\" (Profilo utente → Zone FC e potenza). " +
+            "Mettila uguale a Garmin: decide quando un'uscita è \"Tempo\" (aerobico alto) nel Load Focus, cioè FC media " +
+            "almeno l'85,5% della soglia, come le uscite che Garmin classifica Tempo.\n\n" +
+            "Vuota = stimata come FC a riposo + 85% della riserva (FC max − riposo). Valori accettati: 100-210 bpm.",
+    )
     val MAX_HR = HelpText(
         "FC massima (bpm)",
         "La frequenza cardiaca più alta che hai registrato in uno sforzo massimale (es. fine di una salita a tutta, " +
@@ -319,7 +326,7 @@ object Help {
             "contro le 4 prima. Poi stato HRV (media 7 giorni contro la tua norma, come Garmin: bassa sotto −1,5 DS, " +
             "sbilanciata tra −1,5 e −1 o sopra +1,5), carico acuto (somma 7 giorni; fatica/forma sotto 0,8 basso, fino a 1,3 ottimale, oltre 1,5 " +
             "molto alto) e Load Focus (come si divide il carico aerobico delle ultime 4 settimane: ogni uscita va tutta nella " +
-            "zona del suo beneficio principale (dalla FC, come Garmin; lo vedi su ogni attività come \"beneficio\"); range ottimali aerobico basso 20-55%, alto 45-75%, anaerobico 3-30%).\n\n" +
+            "zona del suo beneficio principale (dalla FC, come Garmin; lo vedi su ogni attività come \"beneficio\"); range ottimali aerobico basso 20-55%, alto 45-75%, anaerobico 2-30%).\n\n" +
             "Stato, nell'ordine: HRV bassa o sbilanciata → Sbilanciato; carico molto alto → Overreaching; forma calata di un quarto " +
             "con carico basso → Detraining; carico basso → Recupero; carico in calo dopo aver costruito la forma → Picco; " +
             "poi dal VO2max: in aumento → Produttivo, in calo → Improduttivo, stabile → Mantenimento. " +
@@ -432,18 +439,18 @@ object Help {
         "Obiettivi per zona",
         "Come il Load Focus di Garmin: dice se al tuo allenamento manca una zona, guardando il carico delle " +
             "ultime 4 settimane (finestra mobile, non riparte il lunedì).\n\n" +
-            "1. Carico consigliato in 4 settimane = la tua forma aerobica (CTL) × 28, da 1 volta (mantieni) a 1,2 volte " +
-            "(migliori senza strappi): più sei allenato, più alto l'obiettivo.\n" +
-            "2. Range di ogni zona = quel carico × la quota ottimale: aerobica bassa 20-55%, alta 45-75%, anaerobica 3-30% (come Garmin: l'aerobico alto è la parte più grande).\n" +
-            "3. Come Garmin, tutto il carico di un'uscita va nella zona del suo beneficio principale, deciso dalla frequenza " +
-            "cardiaca come fa Garmin (zone FC di Intervals o di Health Connect, altrimenti FC media); l'anaerobica dai watt, " +
-            "perché la FC non vede le ripetute brevi (anche Garmin usa la potenza per l'effetto anaerobico): anaerobica se almeno " +
-            "3 minuti e il 10% del tempo sopra soglia, aerobica alta se almeno il 25% del tempo in Z3 o più, altrimenti bassa. " +
-            "Le uscite senza carico della fonte contano con la stima dalla durata.\n\n" +
-            "Nella barra la parte chiara tra le due tacche è il range, quella piena il carico fatto. " +
-            "\"Manca ≈ 1 h\" è il tempo indicativo in quella zona per rientrare nel range (un'ora vale circa 50 punti " +
-            "in aerobica bassa, 80 in alta, 120 in anaerobica). \"In eccesso\" vale per alta e anaerobica: " +
-            "fondo in più non è un problema. Gli obiettivi compaiono quando la forma aerobica è almeno 10."
+            "Contano bici, corsa e gli altri sport aerobici e la palestra; non le camminate rilevate in automatico " +
+            "(Garmin non le conta). Tutto il carico di ogni attività va nella zona del suo beneficio principale, " +
+            "tarato sulla lista \"Carico di esercizio\" di Garmin:\n" +
+            "• aerobico alto (Tempo) se la FC media è almeno l'80% della massima, altrimenti aerobico basso (Base);\n" +
+            "• anaerobico se almeno 3 minuti e il 10% del tempo sopra il 105% dell'FTP (senza potenza, dalla FC);\n" +
+            "• palestra: Base, anaerobica se la seduta è dura (RPE ≥ 7).\n" +
+            "Lo vedi su ogni attività come \"beneficio\".\n\n" +
+            "Range di ogni zona = quota ottimale del carico delle 4 settimane: aerobico basso 20-55%, alto 45-75%, " +
+            "anaerobico 2-30% (come Garmin, l'aerobico alto è la parte più grande). Nella barra la parte chiara tra le due " +
+            "tacche è il range, quella piena il carico fatto. \"Manca ≈ 1 h\" è il tempo indicativo in quella zona per " +
+            "rientrare (un'ora vale circa 50 punti in aerobica bassa, 80 in alta, 120 in anaerobica). \"In eccesso\" vale " +
+            "per alta e anaerobica."
     )
     val SLEEP_STAGES = HelpText(
         "Fasi del sonno",

@@ -86,11 +86,16 @@ fun splitFromRpe(durationSec: Int, rpe: Int): IntensitySplit = when {
  * bici con potenza e FTP → intensità = NP (o potenza media) / FTP; altrimenti FC media / FC max;
  * attività manuali → fatica percepita. La forza non ha zone.
  */
-fun withZones(a: ActivityItem, maxHr: Int?, ftpW: Int?): ActivityItem {
+fun withZones(a: ActivityItem, maxHr: Int?, ftpW: Int?, thresholdHr: Int? = null): ActivityItem {
     if (a.kind == ActivityKind.STRENGTH) return a
+    val mhr = maxHr ?: a.athleteMaxHr
+    val withBenefit = zonesFor(a, mhr, ftpW)
+    return if (withBenefit.kind.endurance) withBenefit.copy(benefitBand = enduranceBenefit(withBenefit, mhr, thresholdHr)) else withBenefit
+}
+
+private fun zonesFor(a: ActivityItem, mhr: Int?, ftpW: Int?): ActivityItem {
     val dur = a.durationSec?.takeIf { it > 0 } ?: return a
     val ftp = ftpW ?: a.ftpW
-    val mhr = maxHr ?: a.athleteMaxHr
     // Zone FC per il beneficio principale: se la fonte non le dà, stima dalla FC media (tutta la seduta in una fascia)
     val hrZones = a.hrZones ?: if (a.avgHr != null && mhr != null && mhr > 0)
         splitFromAverage(dur, a.avgHr.toDouble() / mhr, HR_HIGH_PCT, HR_ANAEROBIC_PCT) else null
