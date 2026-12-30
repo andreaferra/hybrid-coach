@@ -97,6 +97,13 @@ fun SettingsScreen(vm: SettingsViewModel, exportVm: ExportViewModel) {
         vm.setMorningNotification(granted, saved.morningTimeMinute)
         confirm(if (granted) "Notifica del mattino attivata ✓" else "Senza permesso non posso mandare la notifica")
     }
+    // Stesso permesso, ma chiesto dopo un ripristino: un rifiuto non deve spegnere la notifica appena ripristinata
+    val restoredNotificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        confirm(
+            if (granted) "Notifica del mattino ripristinata ✓"
+            else "Notifica ripristinata, ma non comparirà finché non la autorizzi nelle impostazioni Android dell'app"
+        )
+    }
     var hevyKey by rememberSaveable { mutableStateOf("") } // vuota: la chiave salvata non si mostra mai
     var ftp by rememberSaveable { mutableStateOf("") }
     var maxHr by rememberSaveable { mutableStateOf("") }
@@ -131,7 +138,7 @@ fun SettingsScreen(vm: SettingsViewModel, exportVm: ExportViewModel) {
         // Dopo una reinstallazione Android ha tolto il permesso: senza, la notifica ripristinata non comparirebbe mai
         if (r.morningNotification && Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        ) restoredNotificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
     Column(
