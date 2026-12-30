@@ -20,22 +20,23 @@ android {
         versionName = "0.2.$buildNumber"
     }
 
-    // Chiave di firma condivisa (vedi signing/README.md): sempre la stessa, così ogni nuova
-    // build si installa sopra la precedente senza perdere i dati. Se in CI ci sono i segreti
-    // SIGNING_*, si usano quelli.
+    // Chiave della release (vedi signing/README.md): solo dalle variabili SIGNING_*, che in CI arrivano dai segreti.
+    // Niente chiave di riserva: senza variabili la release resta non firmata e non si installa.
+    val keystorePath: String? = System.getenv("SIGNING_KEYSTORE_PATH")
     signingConfigs {
-        create("shared") {
-            val storeFromEnv = System.getenv("SIGNING_KEYSTORE_PATH")
-            storeFile = if (storeFromEnv != null) file(storeFromEnv) else rootProject.file("signing/hybridcoach.keystore")
-            storePassword = System.getenv("SIGNING_STORE_PASSWORD") ?: "hybridcoach"
-            keyAlias = System.getenv("SIGNING_KEY_ALIAS") ?: "hybridcoach"
-            keyPassword = System.getenv("SIGNING_KEY_PASSWORD") ?: "hybridcoach"
+        if (keystorePath != null) {
+            create("release") {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("SIGNING_STORE_PASSWORD")
+                keyAlias = System.getenv("SIGNING_KEY_ALIAS")
+                keyPassword = System.getenv("SIGNING_KEY_PASSWORD")
+            }
         }
     }
 
     buildTypes {
         debug {
-            signingConfig = signingConfigs.getByName("shared")
+            // Firma: chiave di debug di Android Studio (quella predefinita)
             applicationIdSuffix = ".debug" // la debug convive con la release sul telefono
         }
         release {
@@ -43,7 +44,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("shared")
+            signingConfig = signingConfigs.findByName("release")
         }
     }
     compileOptions {

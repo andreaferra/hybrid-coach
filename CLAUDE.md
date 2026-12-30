@@ -112,6 +112,7 @@ Tutto il codice è in `android/app/src/main/java/it/andreaferra/hybridcoach/`:
 - **MyWhoosh:** API non ufficiali, possono cambiare. Su 401 la sessione si cancella e l'utente rifà l'accesso.
 - **Feedback all'utente:** ogni azione di salvataggio mostra una conferma (`rememberConfirm`); gli avvisi del riepilogo sono arancioni (l'app funziona comunque), il rosso è solo per operazioni fallite.
 - **Spiegazioni:** ogni campo di inserimento e ogni valore mostrato ha la sua ⓘ. Un campo o valore nuovo va aggiunto insieme al suo testo in `Help` (campi di testo: `trailingIcon = { InfoButton(...) }`; riquadri e titoli: parametro `help`). I testi devono restare coerenti con i calcoli: se cambi una regola, aggiorna anche la spiegazione.
+- **Storico Health Connect:** senza `READ_HEALTH_DATA_HISTORY` (facoltativo, chiesto se disponibile) si leggono solo i dati da 30 giorni prima del primo consenso, che riparte a ogni reinstallazione.
 - **Background:** Health Connect in background richiede `READ_HEALTH_DATA_IN_BACKGROUND` (chiesto solo se la funzione è disponibile); senza, i worker usano solo Intervals/MyWhoosh/Hevy. Il widget non va mai in rete.
 - **Backup:** mai API key, token o password nel file; il ripristino non sovrascrive impostazioni già presenti, scarta le righe impossibili (`isValid`) e conta le ripetizioni (due righe uguali nello stesso giorno sono due blocchi, `missingRows`). Un'impostazione non segreta nuova va aggiunta **anche** a `BackupSettings` (con default null) e a `restoreIfEmpty`.
 - **Export per AI:** mai includere credenziali o token; solo dati di allenamento e obiettivo. Condivisione tramite `Intent.ACTION_SEND` (testo), così l'utente sceglie l'app. Se l'obiettivo è vuoto, `ExportViewModel` passa a `NeedsGoal` e `HandleExportResult` lo chiede (finestra) prima di esportare. Nelle tabelle un dato mancante è "n.d." (mai cella vuota), "–" se non si applica (es. IF per la forza).
@@ -133,7 +134,7 @@ Serve `android/local.properties` con `sdk.dir=...` (lo crea Android Studio; è i
 
 ## Stato e attenzioni
 
-- La GitHub Action compila **release minificata (R8)** firmata con `android/signing/hybridcoach.keystore` (chiave condivisa stabile, vedi `android/signing/README.md`: non cambiarla, altrimenti gli aggiornamenti richiedono di disinstallare). `versionCode` = numero di run della Action.
+- La GitHub Action compila **release minificata (R8)** firmata con la chiave nei **segreti del repo** (`SIGNING_*`, vedi `android/signing/README.md`): se mancano si ferma, mai una chiave di riserva né un keystore nel repo. Cambiarla obbliga a disinstallare. Le action sono bloccate per hash; solo i job `publish` e `report` possono scrivere nel repo. `versionCode` = numero di run della Action.
 - Se la build in CI fallisce, gli errori finiscono in un **commento sul commit** (utile quando non si possono leggere i log di Actions).
 - Nessun test su dispositivo nell'ambiente di sviluppo: UI e integrazioni (Health Connect, MyWhoosh, widget, notifiche) vanno verificate sul telefono.
 - Test JUnit in `android/app/src/test/` (`./gradlew testDebugUnitTest`, eseguiti anche dalla GitHub Action). Logica non banale va estratta in funzioni pure e testata.

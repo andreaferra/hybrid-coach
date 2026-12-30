@@ -377,6 +377,12 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
                 }
             }
 
+            if (c.health.historyReadAvailable()) {
+                val history = runCatching { c.health.historyGranted() }.getOrDefault(false)
+                lines += "Dati passati (oltre 30 giorni): " +
+                    if (history) "permesso concesso" else "permesso NON concesso, attivalo in Health Connect > Autorizzazioni app"
+            }
+
             lines += "— Intervals.icu (ultimi $days giorni) —"
             val s = c.settings.current()
             if (!s.intervalsConfigured) {

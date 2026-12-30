@@ -63,14 +63,26 @@ class HealthRepository(private val context: Context) {
      * Lettura in background (notifica del mattino, widget): permesso separato, disponibile solo
      * sulle versioni recenti di Health Connect. Se manca, il lavoro in background usa solo Intervals.
      */
-    fun backgroundReadAvailable(): Boolean = isAvailable() && runCatching {
-        client.features.getFeatureStatus(HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_IN_BACKGROUND) ==
-            HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
+    fun backgroundReadAvailable(): Boolean = featureAvailable(HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_IN_BACKGROUND)
+
+    /**
+     * Dati più vecchi di 30 giorni prima del primo consenso. L'app ne usa di più (carico 8 settimane, baseline 60 giorni) e
+     * reinstallandola il conto riparte da capo. Permesso facoltativo: se manca, Health Connect restituisce solo i dati recenti.
+     */
+    fun historyReadAvailable(): Boolean = featureAvailable(HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_HISTORY)
+
+    suspend fun historyGranted(): Boolean = HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY in grantedPermissions()
+
+    private fun featureAvailable(feature: Int): Boolean = isAvailable() && runCatching {
+        client.features.getFeatureStatus(feature) == HealthConnectFeatures.FEATURE_STATUS_AVAILABLE
     }.getOrDefault(false)
 
-    /** Permessi da chiedere: quelli dei dati più, se disponibile, la lettura in background. */
-    fun permissionsToRequest(): Set<String> =
-        if (backgroundReadAvailable()) permissions + HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND else permissions
+    /** Permessi da chiedere: quelli dei dati più, se disponibili, la lettura in background e quella dello storico. */
+    fun permissionsToRequest(): Set<String> = buildSet {
+        addAll(permissions)
+        if (backgroundReadAvailable()) add(HealthPermission.PERMISSION_READ_HEALTH_DATA_IN_BACKGROUND)
+        if (historyReadAvailable()) add(HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY)
+    }
 
     fun isAvailable(): Boolean =
         HealthConnectClient.getSdkStatus(context) == HealthConnectClient.SDK_AVAILABLE

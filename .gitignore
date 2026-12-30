@@ -7,7 +7,9 @@ android/.idea/
 *.iml
 *.apk
 *.aab
+# Chiavi di firma: mai nel repo (vedi android/signing/README.md)
 *.keystore
+*.p12
 *.jks
 
 # Supabase
@@ -18,6 +20,3 @@ supabase/.branches/
 
 # OS
 .DS_Store
-
-# Chiave di firma condivisa: va versionata (vedi android/signing/README.md)
-!android/signing/hybridcoach.keystore

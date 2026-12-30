@@ -12,6 +12,8 @@
     <uses-permission android:name="android.permission.health.READ_WEIGHT" />
     <!-- Lettura in background per notifica del mattino e widget (Health Connect recenti) -->
     <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />
+    <!-- Dati più vecchi di 30 giorni prima del consenso: senza, dopo una reinstallazione mancano baseline e carico -->
+    <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_HISTORY" />
 
     <!-- Notifica del mattino con la prontezza (Android 13+ la chiede all'utente) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
