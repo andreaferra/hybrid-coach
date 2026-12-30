@@ -441,17 +441,19 @@ object Help {
         "Obiettivi per zona",
         "Come il Load Focus di Garmin: dice se al tuo allenamento manca una zona, guardando il carico delle " +
             "ultime 4 settimane (finestra mobile, non riparte il lunedì).\n\n" +
-            "Contano bici, corsa e gli altri sport aerobici e la palestra; non le camminate rilevate in automatico " +
+            "Contano bici, corsa e gli altri sport aerobici e la palestra, anche quella registrata solo nell'app; non le camminate rilevate in automatico " +
             "(Garmin non le conta). Tutto il carico di ogni attività va nella zona del suo beneficio principale, " +
             "tarato sulla lista \"Carico di esercizio\" di Garmin:\n" +
-            "• aerobico alto (Tempo) se la FC media è almeno l'80% della massima, altrimenti aerobico basso (Base);\n" +
+            "• aerobico alto (Tempo) se la FC media è almeno l'85,5% della FC di soglia (senza soglia, l'80% della massima), " +
+            "altrimenti aerobico basso (Base);\n" +
             "• anaerobico se almeno 3 minuti e il 10% del tempo sopra il 105% dell'FTP (senza potenza, dalla FC);\n" +
             "• palestra: Base, anaerobica se la seduta è dura (RPE ≥ 7).\n" +
             "Lo vedi su ogni attività come \"beneficio\".\n\n" +
             "Range di ogni zona = quota ottimale del carico delle 4 settimane: aerobico basso 20-55%, alto 45-75%, " +
             "anaerobico 2-30% (come Garmin, l'aerobico alto è la parte più grande). Nella barra la parte chiara tra le due " +
-            "tacche è il range, quella piena il carico fatto. \"Manca ≈ 1 h\" è il tempo indicativo in quella zona per " +
-            "rientrare (un'ora vale circa 50 punti in aerobica bassa, 80 in alta, 120 in anaerobica). \"In eccesso\" vale " +
+            "tacche è il range, quella piena il carico fatto. \"Manca ≈ 1 h\" è il tempo indicativo da aggiungere in quella zona per " +
+            "arrivare al minimo, contando che così cresce anche il totale; se sostituisci uscite di un'altra zona ne basta meno " +
+            "(un'ora vale circa 50 punti in aerobica bassa, 80 in alta, 120 in anaerobica). \"In eccesso\" vale " +
             "per alta e anaerobica."
     )
     val SLEEP_STAGES = HelpText(
