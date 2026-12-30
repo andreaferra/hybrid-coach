@@ -18,21 +18,30 @@ class ZoneTargetsTest {
     )
 
     @Test
-    fun `carico diviso per tempo e intensita`() {
-        val (l, h, a) = bandLoads(100.0, IntensitySplit(1800, 1800, 0))
-        assertEquals(100 * 50.0 / 130, l, 0.01) // stesso tempo, ma il medio pesa 80 contro 50
-        assertEquals(100 * 80.0 / 130, h, 0.01)
-        assertEquals(0.0, a, 0.0)
+    fun `tutto il carico nella fascia del beneficio principale, come Garmin`() {
+        assertEquals(ZoneBand.LOW, primaryBand(IntensitySplit(3420, 180, 0)))       // 5% in Z3: Base
+        assertEquals(ZoneBand.HIGH, primaryBand(IntensitySplit(2700, 900, 0)))      // 25% in Z3-4: Tempo
+        assertEquals(ZoneBand.HIGH, primaryBand(IntensitySplit(2400, 1080, 120)))   // 2' sopra soglia: troppo poco per anaerobico
+        assertEquals(ZoneBand.ANAEROBIC, primaryBand(IntensitySplit(2400, 600, 600))) // 10' sopra soglia (17%)
+        assertEquals(ZoneBand.LOW, primaryBand(null))
+        assertEquals(Triple(0.0, 100.0, 0.0), bandLoads(100.0, IntensitySplit(1800, 1800, 0)))
         assertEquals(Triple(70.0, 0.0, 0.0), bandLoads(70.0, null))
+    }
+
+    @Test
+    fun `uscita senza carico della fonte - conta con la stima`() {
+        val noLoad = ride(1, 0, null).copy(load = null) // 1 h di bici: 55 punti stimati
+        val t = zoneTargets(listOf(noLoad), today, 30.0)!!
+        assertEquals(55, t.bands[0].load)
     }
 
     @Test
     fun `range dalle 4 settimane e dalla forma - CTL 50`() {
         val t = zoneTargets(emptyList(), today, 50.0)!!
-        // 4 settimane: 1400-1680 punti; bassa 25-55%, alta 45-75%, anaerobica 3-30%
+        // 4 settimane: 1400-1680 punti; bassa 20-55%, alta 45-75%, anaerobica 3-30%
         assertEquals(1400, t.totalMin)
         assertEquals(1680, t.totalMax)
-        assertEquals(listOf(350 to 924, 630 to 1260, 42 to 504), t.bands.map { it.minLoad to it.maxLoad })
+        assertEquals(listOf(280 to 924, 630 to 1260, 42 to 504), t.bands.map { it.minLoad to it.maxLoad })
         // Mancano 630 punti di alta = 7 h 52 min a 80 punti all'ora
         assertEquals(630 * 3600 / 80, t.bands[1].missingSec)
     }
@@ -61,7 +70,7 @@ class ZoneTargetsTest {
 
     @Test
     fun `tutto nel range, eccesso di anaerobica, palestra esclusa`() {
-        // CTL 20: totale 560-672; bassa 140-370, alta 252-504, anaerobica 17-202
+        // CTL 20: totale 560-672; bassa 112-370, alta 252-504, anaerobica 17-202
         val ok = listOf(ride(1, 300, IntensitySplit(2880, 0, 0)), ride(3, 350, IntensitySplit(0, 3600, 0)), ride(5, 50, IntensitySplit(0, 0, 600)))
         val t = zoneTargets(ok + ride(2, 500, null, ActivityKind.STRENGTH), today, 20.0)!!
         assertTrue(t.bands.all { it.reached })
