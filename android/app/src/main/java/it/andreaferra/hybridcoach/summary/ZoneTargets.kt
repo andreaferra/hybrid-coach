@@ -21,11 +21,15 @@ enum class ZoneBand(val label: String, val benefit: String) {
     LOW("Aerobica bassa", "Base"), HIGH("Aerobica alta", "Tempo/Soglia"), ANAEROBIC("Anaerobica", "Anaerobico/VO2max")
 }
 
-/** Zone da usare per il beneficio principale: quelle di FC (come Garmin), altrimenti quelle della fonte. */
+/** Zone per il beneficio aerobico (bassa/alta): quelle di FC, come Garmin; altrimenti quelle della fonte. */
 val ActivityItem.benefitZones: IntensitySplit? get() = hrZones ?: zones
 
-/** Beneficio principale dell'uscita (solo sport aerobici). */
-val ActivityItem.benefit: ZoneBand? get() = if (kind.endurance) primaryBand(benefitZones) else null
+/**
+ * Beneficio principale dell'uscita (solo sport aerobici), come Garmin: l'anaerobico dai **watt** (la FC non vede le
+ * ripetute brevi; anche Garmin usa FC e potenza per l'effetto anaerobico), bassa/alta dalla **FC**.
+ */
+val ActivityItem.benefit: ZoneBand? get() =
+    if (kind.endurance) primaryBand(benefitZones, powerZones ?: benefitZones) else null
 
 @Serializable
 data class BandTarget(
@@ -68,20 +72,22 @@ fun loadPerHour(band: ZoneBand): Double = with(CoachConfig.ZoneTargets) {
  * anaerobica se almeno 3 minuti e il 10% del tempo sopra soglia,
  * aerobica alta se almeno il 25% del tempo in Z3 o più, altrimenti aerobica bassa (anche senza zone).
  */
-fun primaryBand(zones: IntensitySplit?): ZoneBand = with(CoachConfig.TrainingStatus) {
-    val z = zones?.takeIf { it.totalSec > 0 } ?: return ZoneBand.LOW
-    when {
-        z.anaerobicSec >= BENEFIT_ANAEROBIC_MIN_SEC && z.anaerobicSec >= BENEFIT_ANAEROBIC_SHARE * z.totalSec -> ZoneBand.ANAEROBIC
-        z.highSec + z.anaerobicSec >= BENEFIT_HIGH_SHARE * z.totalSec -> ZoneBand.HIGH
-        else -> ZoneBand.LOW
+fun primaryBand(zones: IntensitySplit?, anaerobicZones: IntensitySplit? = zones): ZoneBand = with(CoachConfig.TrainingStatus) {
+    val p = anaerobicZones?.takeIf { it.totalSec > 0 }
+    if (p != null && p.anaerobicSec >= BENEFIT_ANAEROBIC_MIN_SEC && p.anaerobicSec >= BENEFIT_ANAEROBIC_SHARE * p.totalSec) {
+        return ZoneBand.ANAEROBIC
     }
+    val z = zones?.takeIf { it.totalSec > 0 } ?: return ZoneBand.LOW
+    if (z.highSec + z.anaerobicSec >= BENEFIT_HIGH_SHARE * z.totalSec) ZoneBand.HIGH else ZoneBand.LOW
 }
 
 /**
  * Carico di un'attività per fascia: come il Load Focus di Garmin, **tutto** nella fascia del suo beneficio
  * principale ([primaryBand]); dividerlo per minuti dava al tuo aerobico alto il 21% contro il 39% di Garmin.
  */
-fun bandLoads(load: Double, zones: IntensitySplit?): Triple<Double, Double, Double> = when (primaryBand(zones)) {
+fun bandLoads(load: Double, zones: IntensitySplit?): Triple<Double, Double, Double> = bandLoads(load, primaryBand(zones))
+
+fun bandLoads(load: Double, band: ZoneBand): Triple<Double, Double, Double> = when (band) {
     ZoneBand.LOW -> Triple(load, 0.0, 0.0)
     ZoneBand.HIGH -> Triple(0.0, load, 0.0)
     ZoneBand.ANAEROBIC -> Triple(0.0, 0.0, load)
@@ -98,7 +104,7 @@ fun zoneTargets(activities: List<ActivityItem>, today: LocalDate, aerobicCtl: Do
     val from = today.minusDays(f.FOCUS_DAYS - 1)
     var low = 0.0; var high = 0.0; var ana = 0.0
     activities.filter { it.kind.endurance && !it.date.isBefore(from) && !it.date.isAfter(today) }.forEach { a ->
-        val (l, h, an) = bandLoads(activityLoad(a), a.benefitZones)
+        val (l, h, an) = bandLoads(activityLoad(a), a.benefit ?: ZoneBand.LOW)
         low += l; high += h; ana += an
     }
     val totalMin = aerobicCtl * f.FOCUS_DAYS * c.WEEK_LOAD_MIN_FACTOR

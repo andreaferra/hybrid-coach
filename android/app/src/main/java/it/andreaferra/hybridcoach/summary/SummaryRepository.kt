@@ -452,6 +452,7 @@ class SummaryRepository(
             zones = (if (intervalsKind(type) == ActivityKind.RIDE) splitFromZoneSeconds(zoneSeconds(powerZoneTimes)) else null)
                 ?: splitFromZoneSeconds(zoneSeconds(hrZoneTimes)),
             hrZones = splitFromZoneSeconds(zoneSeconds(hrZoneTimes)),
+            powerZones = if (intervalsKind(type) == ActivityKind.RIDE) splitFromZoneSeconds(zoneSeconds(powerZoneTimes)) else null,
         )
     }
 

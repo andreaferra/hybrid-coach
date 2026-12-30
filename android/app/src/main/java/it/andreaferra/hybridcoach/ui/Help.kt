@@ -436,7 +436,8 @@ object Help {
             "(migliori senza strappi): più sei allenato, più alto l'obiettivo.\n" +
             "2. Range di ogni zona = quel carico × la quota ottimale: aerobica bassa 20-55%, alta 45-75%, anaerobica 3-30% (come Garmin: l'aerobico alto è la parte più grande).\n" +
             "3. Come Garmin, tutto il carico di un'uscita va nella zona del suo beneficio principale, deciso dalla frequenza " +
-            "cardiaca come fa Garmin (zone FC di Intervals o di Health Connect, altrimenti FC media; la potenza solo se manca la FC): anaerobica se almeno " +
+            "cardiaca come fa Garmin (zone FC di Intervals o di Health Connect, altrimenti FC media); l'anaerobica dai watt, " +
+            "perché la FC non vede le ripetute brevi (anche Garmin usa la potenza per l'effetto anaerobico): anaerobica se almeno " +
             "3 minuti e il 10% del tempo sopra soglia, aerobica alta se almeno il 25% del tempo in Z3 o più, altrimenti bassa. " +
             "Le uscite senza carico della fonte contano con la stima dalla durata.\n\n" +
             "Nella barra la parte chiara tra le due tacche è il range, quella piena il carico fatto. " +

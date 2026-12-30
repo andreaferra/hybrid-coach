@@ -41,6 +41,19 @@ class ZoneTargetsTest {
     }
 
     @Test
+    fun `anaerobico dai watt - le ripetute brevi che la FC non vede`() {
+        // 8×1' al 120% FTP: per i watt 8' sopra soglia (13%), per il cuore quasi nulla in Z5
+        val r = ride(1, 70, IntensitySplit(2800, 320, 480)).copy(
+            powerZones = IntensitySplit(2800, 320, 480),
+            hrZones = IntensitySplit(2400, 1140, 60),
+        )
+        assertEquals(ZoneBand.ANAEROBIC, r.benefit)
+        assertEquals(70, zoneTargets(listOf(r), today, 30.0)!!.bands[2].load)
+        // Senza potenza decide la FC
+        assertEquals(ZoneBand.HIGH, r.copy(powerZones = null, zones = r.hrZones).benefit)
+    }
+
+    @Test
     fun `uscita senza carico della fonte - conta con la stima`() {
         val noLoad = ride(1, 0, null).copy(load = null) // 1 h di bici: 55 punti stimati
         val t = zoneTargets(listOf(noLoad), today, 30.0)!!

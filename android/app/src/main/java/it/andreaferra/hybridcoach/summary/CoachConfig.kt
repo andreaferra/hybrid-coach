@@ -28,7 +28,7 @@ object CoachConfig {
      *       stato HRV come Garmin, correzioni dal controllo dei calcoli (carico stimato nel Load Focus, prontezza
      *       senza dati fisiologici, partenza della forma, FC a riposo 0, sonno profondo 0, sonnellino nel debito)
      *       (le versioni 12 e 13 annunciate in precedenza non erano state applicate)
-     *  13 = beneficio principale dalle zone di FC (Garmin lo decide dalla FC), non dalla potenza
+     *  13 = beneficio principale come Garmin: bassa/alta dalle zone di FC, anaerobico dalle zone di potenza
      */
     const val FORMULA_VERSION = 13
 
@@ -156,8 +156,8 @@ object CoachConfig {
         /**
          * Load Focus per **beneficio principale** dell'uscita, come Garmin (Base → aerobico basso, Tempo/Soglia →
          * aerobico alto, VO2max/Anaerobico → anaerobico): tutto il carico dell'uscita va in una sola fascia.
-         * Anaerobica: almeno 3 minuti e il 10% del tempo sopra soglia; aerobica alta: almeno il 25% del tempo
-         * in Z3 o più; altrimenti aerobica bassa.
+         * Anaerobica: almeno 3 minuti e il 10% del tempo sopra soglia **di potenza** (oltre il 105% dell'FTP; senza
+         * potenza di FC); aerobica alta: almeno il 25% del tempo in Z3 o più **di FC**; altrimenti aerobica bassa.
          */
         const val BENEFIT_ANAEROBIC_MIN_SEC = 180
         const val BENEFIT_ANAEROBIC_SHARE = 0.10
