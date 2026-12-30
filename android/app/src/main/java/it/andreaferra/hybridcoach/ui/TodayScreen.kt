@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.health.connect.client.PermissionController
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import it.andreaferra.hybridcoach.health.StageType
+import it.andreaferra.hybridcoach.summary.benefit
 import it.andreaferra.hybridcoach.summary.ActivityItem
 import it.andreaferra.hybridcoach.summary.IntensitySplit
 import it.andreaferra.hybridcoach.summary.ActivityKind
