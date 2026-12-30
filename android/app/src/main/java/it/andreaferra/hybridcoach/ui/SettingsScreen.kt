@@ -160,6 +160,9 @@ fun SettingsScreen(vm: SettingsViewModel, exportVm: ExportViewModel) {
                 SecureNote("Token salvato cifrato; la password non viene conservata")
                 OutlinedButton(onClick = { vm.myWhooshLogout(); confirm("MyWhoosh scollegato") }) { Text("Scollega") }
             } else {
+                if (saved.myWhooshExpired) {
+                    Text("Sessione scaduta: rifai l'accesso, oppure scollega se non usi più MyWhoosh", color = HcColors.Warning)
+                }
                 Text(
                     "Legge le uscite direttamente da MyWhoosh; quelle già presenti su Intervals o Garmin vengono scartate. " +
                         "Usa API non ufficiali: potrebbero smettere di funzionare.",
@@ -178,10 +181,15 @@ fun SettingsScreen(vm: SettingsViewModel, exportVm: ExportViewModel) {
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Button(
-                    enabled = mwEmail.isNotBlank() && mwPassword.isNotBlank(),
-                    onClick = { vm.myWhooshLogin(mwEmail, mwPassword); mwPassword = "" },
-                ) { Text("Accedi") }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        enabled = mwEmail.isNotBlank() && mwPassword.isNotBlank(),
+                        onClick = { vm.myWhooshLogin(mwEmail, mwPassword); mwPassword = "" },
+                    ) { Text("Accedi") }
+                    if (saved.myWhooshExpired) {
+                        TextButton(onClick = { vm.myWhooshLogout(); confirm("MyWhoosh scollegato") }) { Text("Scollega") }
+                    }
+                }
             }
             mwStatus?.let { StatusText(it) }
             MyWhoosh2GarminSync()

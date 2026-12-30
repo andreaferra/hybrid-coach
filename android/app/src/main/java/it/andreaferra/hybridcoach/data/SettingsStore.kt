@@ -21,6 +21,8 @@ data class UserSettings(
     val goal: String = "",
     val myWhooshEmail: String = "",
     val myWhooshLoggedIn: Boolean = false,
+    /** Sessione scaduta: MyWhoosh resta una fonte mancante finché l'utente non rifà l'accesso o scollega. */
+    val myWhooshExpired: Boolean = false,
     /** Notifica del mattino con la prontezza. */
     val morningNotification: Boolean = false,
     /** Minuti dalla mezzanotte (default 7:30). */
@@ -60,6 +62,7 @@ class SettingsStore(private val context: Context) {
         val mwEmail = stringPreferencesKey("mywhoosh_email")
         val mwTokenEnc = stringPreferencesKey("mywhoosh_token_enc")
         val mwWhooshId = stringPreferencesKey("mywhoosh_whoosh_id")
+        val mwExpired = booleanPreferencesKey("mywhoosh_expired")
         val mwDeviceId = stringPreferencesKey("mywhoosh_device_id")
         val morningOn = booleanPreferencesKey("morning_notification")
         val morningMinute = intPreferencesKey("morning_minute")
@@ -161,12 +164,28 @@ class SettingsStore(private val context: Context) {
         context.dataStore.edit {
             it[Keys.mwEmail] = email.trim()
             it[Keys.mwTokenEnc] = SecretBox.encrypt(session.token)
+            it.remove(Keys.mwExpired)
             if (session.whooshId != null) it[Keys.mwWhooshId] = session.whooshId else it.remove(Keys.mwWhooshId)
         }
     }
 
+    /** Scollegamento voluto: MyWhoosh non è più una fonte attesa. */
     suspend fun clearMyWhoosh() {
-        context.dataStore.edit { it.remove(Keys.mwTokenEnc); it.remove(Keys.mwWhooshId) }
+        context.dataStore.edit { it.remove(Keys.mwTokenEnc); it.remove(Keys.mwWhooshId); it.remove(Keys.mwExpired) }
+    }
+
+    /**
+     * Token rifiutato (401): si cancella ma si ricorda che la sessione è scaduta.
+     * Se intanto l'utente ha rifatto l'accesso, il token salvato è un altro e non si tocca.
+     */
+    suspend fun expireMyWhoosh(session: MyWhooshSession) {
+        context.dataStore.edit {
+            if (it[Keys.mwTokenEnc]?.let { t -> SecretBox.decrypt(t) } == session.token) {
+                it.remove(Keys.mwTokenEnc)
+                it.remove(Keys.mwWhooshId)
+                it[Keys.mwExpired] = true
+            }
+        }
     }
 
     /** Id dispositivo per il login MyWhoosh: generato una volta e poi sempre uguale. */
@@ -191,6 +210,7 @@ class SettingsStore(private val context: Context) {
         goal = this[Keys.goal] ?: "",
         myWhooshEmail = this[Keys.mwEmail] ?: "",
         myWhooshLoggedIn = this[Keys.mwTokenEnc] != null,
+        myWhooshExpired = this[Keys.mwExpired] ?: false,
         morningNotification = this[Keys.morningOn] ?: false,
         morningTimeMinute = this[Keys.morningMinute] ?: (7 * 60 + 30),
         githubToken = this[Keys.githubTokenEnc]?.let { SecretBox.decrypt(it) } ?: "",

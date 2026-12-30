@@ -21,7 +21,9 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import it.andreaferra.hybridcoach.HybridCoachApp
 import it.andreaferra.hybridcoach.R
+import it.andreaferra.hybridcoach.summary.partialDataNote
 import it.andreaferra.hybridcoach.summary.readinessBand
+import it.andreaferra.hybridcoach.summary.shouldRetryNotification
 import it.andreaferra.hybridcoach.ui.MainActivity
 import java.time.Duration
 import java.time.LocalDateTime
@@ -41,7 +43,12 @@ class RefreshWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         val container = (applicationContext as HybridCoachApp).container
         val summary = runCatching { container.refresher.refresh() }.getOrElse { return Result.retry() }
         if (inputData.getBoolean(KEY_NOTIFY, false) && container.settings.current().morningNotification) {
-            summary.readiness?.let { r -> notifyReadiness(applicationContext, r.score, r.level, readinessBand(r.score).advice) }
+            // Fonte in rete giù: si riprova tra poco (attesa crescente di WorkManager), poi si notifica dicendo cosa manca
+            if (shouldRetryNotification(summary.failedSources, runAttemptCount)) return Result.retry()
+            summary.readiness?.let { r ->
+                val text = listOfNotNull(partialDataNote(summary.failedSources), readinessBand(r.score).advice).joinToString("\n")
+                notifyReadiness(applicationContext, r.score, r.level, text)
+            }
         }
         return Result.success()
     }

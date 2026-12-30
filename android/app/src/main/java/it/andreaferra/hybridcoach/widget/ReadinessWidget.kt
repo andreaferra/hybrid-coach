@@ -70,7 +70,11 @@ class ReadinessWidget : GlanceAppWidget() {
                 Text(r.level, style = TextStyle(color = ColorProvider(Color.White), fontSize = 14.sp, fontWeight = FontWeight.Bold))
                 Text(band.advice, style = TextStyle(color = muted, fontSize = 11.sp), maxLines = 2)
                 Text(
-                    if (isToday) "agg. ${updated!!.format(DateTimeFormatter.ofPattern("HH:mm"))}" else "dati non di oggi",
+                    when {
+                        !isToday -> "dati non di oggi"
+                        !cached?.summary?.failedSources.isNullOrEmpty() -> "dati incompleti"
+                        else -> "agg. ${updated!!.format(DateTimeFormatter.ofPattern("HH:mm"))}"
+                    },
                     style = TextStyle(color = muted, fontSize = 10.sp),
                 )
             }

@@ -94,6 +94,8 @@ class SummaryRepository(
 
     suspend fun build(days: Int = 14): Summary {
         val warnings = mutableListOf<String>()
+        // Fonti configurate che non hanno risposto (vedi DataSources.kt)
+        val failed = mutableSetOf<DataSource>()
         val s = settings.current()
         val today = LocalDate.now()
         val from = today.minusDays(days.toLong() - 1)
@@ -105,30 +107,36 @@ class SummaryRepository(
         val activitiesFrom = today.minusDays(loadDays.toLong() - 1)
         val useIntervals = s.intervalsConfigured
 
-        if (!useIntervals && !s.myWhooshLoggedIn) {
+        if (!useIntervals && !s.myWhooshLoggedIn && !s.myWhooshExpired) {
             warnings += "Collega Intervals.icu o MyWhoosh nelle Impostazioni per vedere le uscite in bici"
         }
 
         // ── Intervals.icu: attività e benessere ──
         val intervalsActs = if (useIntervals) {
             runCatching { intervals.activities(s.intervalsAthleteId, s.intervalsApiKey, activitiesFrom, today) }
-                .onFailure { warnings += "Intervals.icu: ${it.message}" }
+                .onFailure { failed += DataSource.INTERVALS_ACTIVITIES; warnings += "Intervals.icu: ${it.message}" }
                 .getOrDefault(emptyList())
         } else emptyList()
         val wellness = if (useIntervals) {
             // Benessere più lungo del resto: l'HRV si confronta con una baseline di 180 giorni (anche per lo storico)
             val wellnessFrom = minOf(activitiesFrom.minusDays(1), today.minusDays((CoachConfig.Readiness.HRV_BASELINE_DAYS + days).toLong()))
             runCatching { intervals.wellness(s.intervalsAthleteId, s.intervalsApiKey, wellnessFrom, today) }
-                .onFailure { warnings += "Intervals.icu benessere: ${it.message}" }
+                .onFailure { failed += DataSource.INTERVALS_WELLNESS; warnings += "Intervals.icu benessere: ${it.message}" }
                 .getOrDefault(emptyList())
         } else emptyList()
         val wellnessByDay = wellness.associateBy { wellnessDate(it.id) }
 
         // ── MyWhoosh ──
-        val mwActs = settings.myWhooshSession()?.let { session ->
+        val mwSession = settings.myWhooshSession()
+        if (myWhooshNeedsLogin(mwSession != null, s.myWhooshLoggedIn, s.myWhooshExpired)) {
+            failed += DataSource.MYWHOOSH
+            warnings += "MyWhoosh: ${MyWhooshSessionExpired().message}"
+        }
+        val mwActs = mwSession?.let { session ->
             runCatching { myWhoosh.activitiesSince(session, activitiesFrom.atStartOfDay(zone).toEpochSecond(), maxPages = 10) }
                 .onFailure {
-                    if (it is MyWhooshSessionExpired) settings.clearMyWhoosh()
+                    failed += DataSource.MYWHOOSH
+                    if (it is MyWhooshSessionExpired) settings.expireMyWhoosh(session)
                     warnings += "MyWhoosh: ${it.message}"
                 }
                 .getOrDefault(emptyList())
@@ -137,7 +145,7 @@ class SummaryRepository(
         // ── Hevy (palestra) ──
         val hevyWorkouts = if (s.hevyConfigured) {
             runCatching { hevy.workoutsSince(s.hevyApiKey, activitiesFrom.atStartOfDay(zone).toInstant()) }
-                .onFailure { warnings += "Hevy: ${it.message}" }
+                .onFailure { failed += DataSource.HEVY; warnings += "Hevy: ${it.message}" }
                 .getOrDefault(emptyList())
         } else emptyList()
 
@@ -149,14 +157,14 @@ class SummaryRepository(
             warnings += "Health Connect: alcuni permessi mancanti"
         }
         val hcRecovery = runCatching { health.recovery(baselineDays, granted) }
-            .onFailure { warnings += "Recupero: ${it.message}" }
+            .onFailure { failed += DataSource.HEALTH_RECOVERY; warnings += "Recupero: ${it.message}" }
             .getOrDefault(emptyList())
             .associateBy { it.date }
         val hcWorkouts = runCatching { health.workouts(loadDays, granted) }
-            .onFailure { warnings += "Allenamenti Health Connect: ${it.message}" }
+            .onFailure { failed += DataSource.HEALTH_WORKOUTS; warnings += "Allenamenti Health Connect: ${it.message}" }
             .getOrDefault(emptyList())
-            // Con Intervals configurato le uscite in bici arrivano da lì (Garmin le scrive in entrambi i posti)
-            .filter { !useIntervals || it.type !in cyclingTypes }
+            // Se Intervals ha risposto le uscite in bici arrivano da lì (Garmin le scrive in entrambi i posti)
+            .filter { !skipHealthRides(useIntervals, failed) || it.type !in cyclingTypes }
 
         // ── Manuali e palestra ──
         val manual = manualDao.since(activitiesFrom.toEpochDay())
@@ -407,6 +415,7 @@ class SummaryRepository(
             readiness = readinessFor(today),
             readinessHistory = readinessHistory,
             warnings = warnings,
+            failedSources = failed.toSet(),
             load = loadAll.filter { !it.date.isBefore(from) },
             weeklyStrengthLoad = loadAll.filter { !it.date.isBefore(lastWeek) }
                 .sumOf { dailyLoadsCache[it.date]?.strength ?: 0.0 }.roundToInt(),
