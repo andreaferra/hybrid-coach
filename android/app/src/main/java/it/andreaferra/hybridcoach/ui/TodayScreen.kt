@@ -437,6 +437,7 @@ private fun ActivityRow(a: ActivityItem) {
         a.avgHr?.let { add("FC $it") }
         a.sessionRpe?.let { add((if (a.rpeEstimated) "RPE ≈" else "RPE ") + "%.1f".format(Locale.ITALIAN, it).removeSuffix(",0")) }
         a.sets?.let { add("$it serie") }
+        a.benefit?.let { add("beneficio ${it.benefit}") }
     }.joinToString(" · ")
     ActivityLine(icon, color, if (a.possibleWarmup) "${a.title} (riscaldamento?)" else a.title, metrics, a.source.short())
 }

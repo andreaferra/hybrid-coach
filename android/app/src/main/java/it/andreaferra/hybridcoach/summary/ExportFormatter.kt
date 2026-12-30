@@ -131,8 +131,8 @@ fun exportMarkdown(summary: Summary, goal: String, generatedOn: LocalDate, quest
     if (activities.isEmpty()) {
         appendLine("Nessuna attività registrata.")
     } else {
-        appendLine("| Data | Ora | Tipo | Nome | Durata min | Km | Carico | Calcolo | IF | NP W | Pot. media W | FC media | Fonte |")
-        appendLine("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+        appendLine("| Data | Ora | Tipo | Nome | Durata min | Km | Carico | Calcolo | IF | NP W | Pot. media W | FC media | Beneficio | Fonte |")
+        appendLine("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
         activities.forEach { a ->
             val load = a.load?.let { if (a.loadEstimated) "≈$it" else "$it" } ?: MISSING
             val basis = if (a.load != null) a.loadBasis?.label ?: MISSING else MISSING
@@ -143,7 +143,7 @@ fun exportMarkdown(summary: Summary, goal: String, generatedOn: LocalDate, quest
                 "| ${a.date.format(dateFmt)} | ${a.start?.let { "%02d:%02d".format(it.hour, it.minute) } ?: MISSING} | ${a.kind.label} | " +
                     "${a.title.cell()}${if (a.possibleWarmup) " (possibile riscaldamento)" else ""} | " +
                     "${a.durationSec?.let { it / 60 }.orNd()} | ${a.distanceM?.let { fmt1(it / 1000) }.orNd()} | $load | $basis | $intensity | " +
-                    "${power.first} | ${power.second} | ${a.avgHr.orNd()} | ${a.source.label} |"
+                    "${power.first} | ${power.second} | ${a.avgHr.orNd()} | ${a.benefit?.benefit ?: "–"} | ${a.source.label} |"
             )
         }
         appendLine("\nCalcolo del carico: potenza = TSS da NP/FTP (solo bici, IF = NP/FTP); cardio = hrTSS dalla FC media; " +

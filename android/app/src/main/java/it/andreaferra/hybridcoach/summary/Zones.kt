@@ -87,10 +87,14 @@ fun splitFromRpe(durationSec: Int, rpe: Int): IntensitySplit = when {
  * attività manuali → fatica percepita. La forza non ha zone.
  */
 fun withZones(a: ActivityItem, maxHr: Int?, ftpW: Int?): ActivityItem {
-    if (a.zones != null || a.kind == ActivityKind.STRENGTH) return a
+    if (a.kind == ActivityKind.STRENGTH) return a
     val dur = a.durationSec?.takeIf { it > 0 } ?: return a
     val ftp = ftpW ?: a.ftpW
     val mhr = maxHr ?: a.athleteMaxHr
+    // Zone FC per il beneficio principale: se la fonte non le dà, stima dalla FC media (tutta la seduta in una fascia)
+    val hrZones = a.hrZones ?: if (a.avgHr != null && mhr != null && mhr > 0)
+        splitFromAverage(dur, a.avgHr.toDouble() / mhr, HR_HIGH_PCT, HR_ANAEROBIC_PCT) else null
+    if (a.zones != null) return a.copy(hrZones = hrZones)
     val watts = a.normalizedW ?: a.avgW
     val split = when {
         a.kind == ActivityKind.RIDE && watts != null && ftp != null && ftp > 0 ->
@@ -100,7 +104,7 @@ fun withZones(a: ActivityItem, maxHr: Int?, ftpW: Int?): ActivityItem {
         a.rpe != null -> splitFromRpe(dur, a.rpe)
         else -> null
     }
-    return a.copy(zones = split)
+    return a.copy(zones = split, hrZones = hrZones)
 }
 
 /** Somma delle fasce per settimana (lunedì-domenica), ultime [weeks] settimane, dalla più vecchia. */

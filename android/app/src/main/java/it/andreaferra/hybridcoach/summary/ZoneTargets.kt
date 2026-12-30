@@ -16,7 +16,16 @@ import kotlin.math.roundToInt
  * Funzioni pure: testate in ZoneTargetsTest. Costanti in CoachConfig.ZoneTargets.
  */
 
-enum class ZoneBand(val label: String) { LOW("Aerobica bassa"), HIGH("Aerobica alta"), ANAEROBIC("Anaerobica") }
+/** [benefit]: il nome del beneficio principale come in Garmin Connect. */
+enum class ZoneBand(val label: String, val benefit: String) {
+    LOW("Aerobica bassa", "Base"), HIGH("Aerobica alta", "Tempo/Soglia"), ANAEROBIC("Anaerobica", "Anaerobico/VO2max")
+}
+
+/** Zone da usare per il beneficio principale: quelle di FC (come Garmin), altrimenti quelle della fonte. */
+val ActivityItem.benefitZones: IntensitySplit? get() = hrZones ?: zones
+
+/** Beneficio principale dell'uscita (solo sport aerobici). */
+val ActivityItem.benefit: ZoneBand? get() = if (kind.endurance) primaryBand(benefitZones) else null
 
 @Serializable
 data class BandTarget(
@@ -55,7 +64,8 @@ fun loadPerHour(band: ZoneBand): Double = with(CoachConfig.ZoneTargets) {
 }
 
 /**
- * Beneficio principale di un'uscita, come Garmin: anaerobica se almeno 3 minuti e il 10% del tempo sopra soglia,
+ * Beneficio principale di un'uscita, come Garmin (che lo decide dalla FC: si usano le zone FC, [benefitZones]):
+ * anaerobica se almeno 3 minuti e il 10% del tempo sopra soglia,
  * aerobica alta se almeno il 25% del tempo in Z3 o più, altrimenti aerobica bassa (anche senza zone).
  */
 fun primaryBand(zones: IntensitySplit?): ZoneBand = with(CoachConfig.TrainingStatus) {
@@ -88,7 +98,7 @@ fun zoneTargets(activities: List<ActivityItem>, today: LocalDate, aerobicCtl: Do
     val from = today.minusDays(f.FOCUS_DAYS - 1)
     var low = 0.0; var high = 0.0; var ana = 0.0
     activities.filter { it.kind.endurance && !it.date.isBefore(from) && !it.date.isAfter(today) }.forEach { a ->
-        val (l, h, an) = bandLoads(activityLoad(a), a.zones)
+        val (l, h, an) = bandLoads(activityLoad(a), a.benefitZones)
         low += l; high += h; ana += an
     }
     val totalMin = aerobicCtl * f.FOCUS_DAYS * c.WEEK_LOAD_MIN_FACTOR

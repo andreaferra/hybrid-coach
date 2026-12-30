@@ -28,8 +28,9 @@ object CoachConfig {
      *       stato HRV come Garmin, correzioni dal controllo dei calcoli (carico stimato nel Load Focus, prontezza
      *       senza dati fisiologici, partenza della forma, FC a riposo 0, sonno profondo 0, sonnellino nel debito)
      *       (le versioni 12 e 13 annunciate in precedenza non erano state applicate)
+     *  13 = beneficio principale dalle zone di FC (Garmin lo decide dalla FC), non dalla potenza
      */
-    const val FORMULA_VERSION = 12
+    const val FORMULA_VERSION = 13
 
     /** Export per AI: vedi ExportFormatter.kt. */
     object Export {

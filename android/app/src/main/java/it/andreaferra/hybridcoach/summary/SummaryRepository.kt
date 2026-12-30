@@ -169,7 +169,10 @@ class SummaryRepository(
                 hevyWorkouts.mapNotNull { it.toItem() } +
                 hcWorkouts.map { w ->
                     val maxHr = s.maxHr ?: intervalsActs.firstNotNullOfOrNull { it.athleteMaxHr }
-                    w.toItem().copy(zones = maxHr?.let { splitFromHrSamples(w.hrSamples, it) })
+                    w.toItem().let { item ->
+                        val hr = maxHr?.let { splitFromHrSamples(w.hrSamples, it) }
+                        item.copy(zones = hr, hrZones = hr)
+                    }
                 } +
                 manual.map { m ->
                     val date = LocalDate.ofEpochDay(m.epochDay)
@@ -448,6 +451,7 @@ class SummaryRepository(
             // Bici: zone di potenza se ci sono, altrimenti di FC; altri sport solo FC
             zones = (if (intervalsKind(type) == ActivityKind.RIDE) splitFromZoneSeconds(zoneSeconds(powerZoneTimes)) else null)
                 ?: splitFromZoneSeconds(zoneSeconds(hrZoneTimes)),
+            hrZones = splitFromZoneSeconds(zoneSeconds(hrZoneTimes)),
         )
     }
 

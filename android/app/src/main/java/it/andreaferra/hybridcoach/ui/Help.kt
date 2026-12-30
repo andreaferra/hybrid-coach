@@ -319,7 +319,7 @@ object Help {
             "contro le 4 prima. Poi stato HRV (media 7 giorni contro la tua norma, come Garmin: bassa sotto −1,5 DS, " +
             "sbilanciata tra −1,5 e −1 o sopra +1,5), carico acuto (somma 7 giorni; fatica/forma sotto 0,8 basso, fino a 1,3 ottimale, oltre 1,5 " +
             "molto alto) e Load Focus (come si divide il carico aerobico delle ultime 4 settimane: ogni uscita va tutta nella " +
-            "zona del suo beneficio principale, come Garmin; range ottimali aerobico basso 20-55%, alto 45-75%, anaerobico 3-30%).\n\n" +
+            "zona del suo beneficio principale (dalla FC, come Garmin; lo vedi su ogni attività come \"beneficio\"); range ottimali aerobico basso 20-55%, alto 45-75%, anaerobico 3-30%).\n\n" +
             "Stato, nell'ordine: HRV bassa o sbilanciata → Sbilanciato; carico molto alto → Overreaching; forma calata di un quarto " +
             "con carico basso → Detraining; carico basso → Recupero; carico in calo dopo aver costruito la forma → Picco; " +
             "poi dal VO2max: in aumento → Produttivo, in calo → Improduttivo, stabile → Mantenimento. " +
@@ -435,7 +435,8 @@ object Help {
             "1. Carico consigliato in 4 settimane = la tua forma aerobica (CTL) × 28, da 1 volta (mantieni) a 1,2 volte " +
             "(migliori senza strappi): più sei allenato, più alto l'obiettivo.\n" +
             "2. Range di ogni zona = quel carico × la quota ottimale: aerobica bassa 20-55%, alta 45-75%, anaerobica 3-30% (come Garmin: l'aerobico alto è la parte più grande).\n" +
-            "3. Come Garmin, tutto il carico di un'uscita va nella zona del suo beneficio principale: anaerobica se almeno " +
+            "3. Come Garmin, tutto il carico di un'uscita va nella zona del suo beneficio principale, deciso dalla frequenza " +
+            "cardiaca come fa Garmin (zone FC di Intervals o di Health Connect, altrimenti FC media; la potenza solo se manca la FC): anaerobica se almeno " +
             "3 minuti e il 10% del tempo sopra soglia, aerobica alta se almeno il 25% del tempo in Z3 o più, altrimenti bassa. " +
             "Le uscite senza carico della fonte contano con la stima dalla durata.\n\n" +
             "Nella barra la parte chiara tra le due tacche è il range, quella piena il carico fatto. " +

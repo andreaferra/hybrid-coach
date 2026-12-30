@@ -35,7 +35,7 @@ class ExportFormatterTest {
         val md = exportMarkdown(summary(listOf(ride), gym = listOf("Squat 4x6 @ 100.0 kg")), "Granfondo a maggio", today)
         assertTrue(md.contains("## Obiettivo\nGranfondo a maggio"))
         assertTrue(md.contains("Prontezza di oggi: 78/100 (Alta)"))
-        assertTrue(md.contains("| 18:05 | Bici | MyWhoosh / Anime | 56 | 19,2 | 63 | potenza | 0,84 | 147 | n.d. | n.d. | Intervals |"))
+        assertTrue(md.contains("| 18:05 | Bici | MyWhoosh / Anime | 56 | 19,2 | 63 | potenza | 0,84 | 147 | n.d. | n.d. | Base | Intervals |"))
         assertTrue(md.contains("Carico aerobico (scala tipo TSS, 1 h alla soglia ≈ 100): 63 (bici 63)"))
         assertTrue(md.contains("Squat 4x6 @ 100.0 kg"))
         assertTrue(md.contains("| 52 | 55 | 7,3 |") || md.contains("| 52 | 55 | 7,2 |"))
@@ -82,7 +82,7 @@ class ExportFormatterTest {
         assertTrue(md, md.contains("| Data | Seduta | Durata min | RPE | Serie | Volume kg×rip | Carico | Fonte |"))
         assertTrue(md, md.contains("| Gambe | 52 | ≈7,5 | 18 | 6240 | ≈44 | Hevy |"))
         // per la forza IF e potenza non si applicano: "–", non "n.d."
-        assertTrue(md, md.contains("| ≈44 | RPE seduta | – | – | – | n.d. | Hevy |"))
+        assertTrue(md, md.contains("| ≈44 | RPE seduta | – | – | – | n.d. | – | Hevy |"))
     }
 
     @Test

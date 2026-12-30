@@ -29,6 +29,18 @@ class ZoneTargetsTest {
     }
 
     @Test
+    fun `beneficio dalla FC, non dalla potenza - come Garmin`() {
+        // Per i watt fondo (Z2), per il cuore medio: Garmin dice "Tempo", e così l'app
+        val r = ride(1, 60, IntensitySplit(3600, 0, 0)).copy(hrZones = IntensitySplit(1800, 1800, 0))
+        assertEquals(ZoneBand.HIGH, r.benefit)
+        assertEquals(60, zoneTargets(listOf(r), today, 30.0)!!.bands[1].load)
+        // Senza zone FC dalla fonte: stima dalla FC media (85% della FC max = alta)
+        val est = withZones(ride(1, 60, IntensitySplit(3600, 0, 0)).copy(avgHr = 153), maxHr = 180, ftpW = null)
+        assertEquals(ZoneBand.HIGH, est.benefit)
+        assertEquals(ZoneBand.LOW, primaryBand(est.zones)) // le zone di potenza restano quelle
+    }
+
+    @Test
     fun `uscita senza carico della fonte - conta con la stima`() {
         val noLoad = ride(1, 0, null).copy(load = null) // 1 h di bici: 55 punti stimati
         val t = zoneTargets(listOf(noLoad), today, 30.0)!!
