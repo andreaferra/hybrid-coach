@@ -384,7 +384,9 @@ object Help {
         "Ogni giorno all'ora scelta l'app aggiorna i dati e ti manda la prontezza con il consiglio della giornata. " +
             "Widget e riepilogo si aggiornano comunque ogni 3 ore in background.\n\n" +
             "Per leggere Health Connect senza aprire l'app serve il permesso \"Accesso in background\", se il telefono lo prevede; " +
-            "senza, in background si usano solo Intervals e MyWhoosh."
+            "senza, in background si usano solo Intervals e MyWhoosh.\n\n" +
+            "Se una fonte non risponde l'app riprova per qualche minuto, poi manda la notifica scrivendo quali dati mancano. " +
+            "Il widget in quel caso tiene l'ultimo riepilogo più completo della giornata oppure mostra \"dati incompleti\"."
     )
     val BACKUP = HelpText(
         "Backup",
