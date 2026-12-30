@@ -101,13 +101,23 @@ class SettingsStore(private val context: Context) {
     }
 
     /** Ripristino da backup: riempie solo i campi ancora vuoti, senza toccare quelli già impostati. */
-    suspend fun restoreIfEmpty(athleteId: String, goal: String, myWhooshEmail: String, ftpW: Int? = null, maxHr: Int? = null) {
+    suspend fun restoreIfEmpty(
+        athleteId: String, goal: String, myWhooshEmail: String, ftpW: Int?, maxHr: Int?,
+        lthr: Int?, sleepNeedMin: Int?, morningNotification: Boolean?, morningMinute: Int?,
+    ) {
         context.dataStore.edit {
             if (it[Keys.athleteId].isNullOrBlank() && athleteId.isNotBlank()) it[Keys.athleteId] = athleteId
             if (it[Keys.goal].isNullOrBlank() && goal.isNotBlank()) it[Keys.goal] = goal
             if (it[Keys.mwEmail].isNullOrBlank() && myWhooshEmail.isNotBlank()) it[Keys.mwEmail] = myWhooshEmail
             if (it[Keys.ftp] == null && ftpW != null) it[Keys.ftp] = ftpW
             if (it[Keys.maxHr] == null && maxHr != null) it[Keys.maxHr] = maxHr
+            if (it[Keys.lthr] == null && lthr != null) it[Keys.lthr] = lthr
+            if (it[Keys.sleepNeedMin] == null && sleepNeedMin != null) it[Keys.sleepNeedMin] = sleepNeedMin
+            // Interruttore e ora vanno insieme: se l'utente ha già scelto qui, non si toccano
+            if (it[Keys.morningOn] == null && morningNotification != null) {
+                it[Keys.morningOn] = morningNotification
+                if (morningMinute != null) it[Keys.morningMinute] = morningMinute
+            }
         }
     }
 

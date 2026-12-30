@@ -391,7 +391,8 @@ object Help {
     val BACKUP = HelpText(
         "Backup",
         "Salva su un file JSON gli esercizi di palestra, le attività inserite a mano, le schede e le impostazioni non segrete " +
-            "(ID Intervals, obiettivo, profilo atleta). Puoi salvarlo nella memoria del telefono o su Google Drive.\n\n" +
+            "(ID Intervals, email MyWhoosh, obiettivo, profilo atleta con FC di soglia e bisogno di sonno, notifica del mattino). Puoi salvarlo nella memoria del telefono o su Google Drive.\n\n" +
+            "Il file non è cifrato: chi lo apre legge questi dati, quindi non condividerlo. Dopo il salvataggio l'app lo rilegge per controllarlo.\n\n" +
             "Il ripristino aggiunge solo ciò che manca, quindi puoi rifarlo senza creare doppioni. " +
             "API key, token e password non sono nel file: dopo un ripristino vanno reinseriti."
     )

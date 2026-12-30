@@ -46,7 +46,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import android.Manifest
+import android.content.pm.PackageManager
 import android.os.Build
+import androidx.core.content.ContextCompat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import it.andreaferra.hybridcoach.BuildConfig
@@ -60,6 +62,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+
+/** Ore per il campo di testo: 7.5 → "7,5", 8.0 → "8", null → vuoto. */
+private fun Double?.toHoursText() = this?.let { "%.1f".format(Locale.ITALIAN, it).removeSuffix(",0") }.orEmpty()
 
 @Composable
 fun SettingsScreen(vm: SettingsViewModel, exportVm: ExportViewModel) {
@@ -92,6 +97,13 @@ fun SettingsScreen(vm: SettingsViewModel, exportVm: ExportViewModel) {
         vm.setMorningNotification(granted, saved.morningTimeMinute)
         confirm(if (granted) "Notifica del mattino attivata ✓" else "Senza permesso non posso mandare la notifica")
     }
+    // Stesso permesso, ma chiesto dopo un ripristino: un rifiuto non deve spegnere la notifica appena ripristinata
+    val restoredNotificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        confirm(
+            if (granted) "Notifica del mattino ripristinata ✓"
+            else "Notifica ripristinata, ma non comparirà finché non la autorizzi nelle impostazioni Android dell'app"
+        )
+    }
     var hevyKey by rememberSaveable { mutableStateOf("") } // vuota: la chiave salvata non si mostra mai
     var ftp by rememberSaveable { mutableStateOf("") }
     var maxHr by rememberSaveable { mutableStateOf("") }
@@ -107,9 +119,26 @@ fun SettingsScreen(vm: SettingsViewModel, exportVm: ExportViewModel) {
         if (!profileLoaded && (saved.ftpW != null || saved.maxHr != null || saved.sleepNeedH != null || saved.lthr != null)) {
             ftp = saved.ftpW?.toString().orEmpty(); maxHr = saved.maxHr?.toString().orEmpty()
             lthr = saved.lthr?.toString().orEmpty()
-            sleepNeed = saved.sleepNeedH?.let { "%.1f".format(Locale.ITALIAN, it).removeSuffix(",0") }.orEmpty()
+            sleepNeed = saved.sleepNeedH.toHoursText()
             profileLoaded = true
         }
+    }
+
+    // Dopo un ripristino i campi si riempiono con i valori salvati: altrimenti il prossimo "Salva" riscriverebbe quelli vecchi (o vuoti)
+    val restored by vm.restored.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    LaunchedEffect(restored) {
+        val r = restored ?: return@LaunchedEffect
+        athleteId = r.intervalsAthleteId; goal = r.goal; mwEmail = r.myWhooshEmail
+        loaded = true
+        ftp = r.ftpW?.toString().orEmpty(); maxHr = r.maxHr?.toString().orEmpty(); lthr = r.lthr?.toString().orEmpty()
+        sleepNeed = r.sleepNeedH.toHoursText()
+        profileLoaded = true
+        vm.restoredConsumed()
+        // Dopo una reinstallazione Android ha tolto il permesso: senza, la notifica ripristinata non comparirebbe mai
+        if (r.morningNotification && Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) restoredNotificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
     Column(
@@ -268,7 +297,8 @@ fun SettingsScreen(vm: SettingsViewModel, exportVm: ExportViewModel) {
         HcCard(title = "Backup", icon = Icons.Outlined.Backup, help = Help.BACKUP) {
             Text(
                 "Palestra, attività manuali, schede e impostazioni esistono solo su questo telefono. Salvale su un file " +
-                    "(anche su Google Drive) e ripristinale dopo un cambio di telefono. API key e token non vengono salvati.",
+                    "(anche su Google Drive) e ripristinale dopo un cambio di telefono. API key e token non vengono salvati. " +
+                    "Il file non è cifrato: tienilo in un posto tuo.",
                 style = MaterialTheme.typography.bodySmall, color = HcColors.Muted,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
