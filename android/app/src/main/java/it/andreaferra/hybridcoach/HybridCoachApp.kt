@@ -40,7 +40,7 @@ class AppContainer(val context: Context) {
     val hevy = HevyClient(http)
     val summary = SummaryRepository(health, intervals, myWhoosh, hevy, gymDao, manualDao, settings)
     val refresher = RefreshService(context, summary, SummaryCache(context))
-    val backup = BackupRepository(context, gymDao, manualDao, templateDao, settings)
+    val backup = BackupRepository(context, db, settings)
     val updates = UpdateChecker(http)
 }
 
