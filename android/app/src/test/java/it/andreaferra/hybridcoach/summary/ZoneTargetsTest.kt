@@ -72,6 +72,17 @@ class ZoneTargetsTest {
     }
 
     @Test
+    fun `con la FC di soglia di Garmin (SAFC 158) - Tempo dall'85,5 per cento della soglia`() {
+        fun bike(hr: Int) = withZones(ride(1, 70, null).copy(avgHr = hr), maxHr = 177, ftpW = 185, thresholdHr = 158).benefit
+        assertEquals(ZoneBand.HIGH, bike(136)) // 18/12, Tempo per Garmin
+        assertEquals(ZoneBand.HIGH, bike(140)) // 15/12
+        assertEquals(ZoneBand.LOW, bike(134))  // 30/12, Base
+        assertEquals(ZoneBand.LOW, bike(132))  // 16/12, Base
+        // Con FC max 177 senza soglia l'80% (142) avrebbe messo tutto in Base: per questo serve la soglia
+        assertEquals(ZoneBand.LOW, withZones(ride(1, 70, null).copy(avgHr = 138), maxHr = 177, ftpW = 185).benefit)
+    }
+
+    @Test
     fun `uscita senza carico della fonte - conta con la stima`() {
         val noLoad = ride(1, 0, null).copy(load = null) // 1 h di bici: 55 punti stimati
         val t = zoneTargets(listOf(noLoad), today, 30.0)!!

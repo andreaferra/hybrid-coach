@@ -240,8 +240,10 @@ class SummaryRepository(
         )
         // Carico e zone di intensità di ogni attività (zone stimate dove la fonte non le fornisce)
         // La forza dell'orologio prende RPE, serie e volume dalla palestra dell'app dello stesso giorno
+        // FC di soglia per il beneficio (Load Focus): quella del profilo (SAFC di Garmin), altrimenti riposo + 85% riserva
+        val benefitThresholdHr = s.lthr ?: profile.maxHr?.let { m -> profile.restHr?.let { r -> thresholdHr(m, r) } }
         val activitiesWithLoad = enrichStrengthWithAppGym(allActivities, gym)
-            .map { withZones(withComputedLoad(it, profile), s.maxHr, s.ftpW) }
+            .map { withZones(withComputedLoad(it, profile), s.maxHr, s.ftpW, benefitThresholdHr) }
         if (activitiesWithLoad.any { it.kind.endurance && it.kind != ActivityKind.RIDE && it.avgHr != null && it.loadBasis != LoadBasis.HR }) {
             warnings += "Imposta la FC massima nel Profilo atleta per calcolare il carico di corsa, nuoto e camminata"
         }

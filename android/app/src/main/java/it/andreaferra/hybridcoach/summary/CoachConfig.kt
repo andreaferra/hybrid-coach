@@ -30,7 +30,7 @@ object CoachConfig {
      *       (le versioni 12 e 13 annunciate in precedenza non erano state applicate)
      *  13 = beneficio principale come Garmin: bassa/alta dalle zone di FC, anaerobico dalle zone di potenza
      *  14 = Load Focus tarato uscita per uscita su Garmin (3-30/12): palestra inclusa, camminate escluse,
-     *       aerobico alto se FC media ≥ 80% della massima
+     *       aerobico alto se FC media ≥ 85,5% della FC di soglia (o 80% della massima)
      */
     const val FORMULA_VERSION = 14
 
@@ -178,6 +178,12 @@ object CoachConfig {
          * (anaerobica minima 2%: con 3% le 29 di palestra su 1003 risultavano "mancanti", Garmin le dà nel range).
          */
         const val BENEFIT_HIGH_HR_PCT = 0.80
+        /**
+         * Con la FC di soglia (SAFC di Garmin 158, zone "in base alla SAFC") la regola è più vicina a Garmin:
+         * Tempo se la FC media è almeno l'85,5% della soglia (135); le uscite Tempo erano all'86-89%,
+         * le Base all'83-85%. La regola dell'80% della FC max resta solo senza FC di soglia.
+         */
+        const val BENEFIT_HIGH_LTHR_PCT = 0.855
         const val BENEFIT_STRENGTH_ANAEROBIC_RPE = 7.0
         /** VO2max: variazione (media ultimi 7 gg contro media di 4-5 settimane fa) che conta come aumento/calo. */
         const val VO2_CHANGE = 1.0

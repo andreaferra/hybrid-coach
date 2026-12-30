@@ -42,12 +42,16 @@ fun strengthBenefit(rpe: Double?): ZoneBand =
 
 /**
  * Beneficio di un'uscita aerobica tarato su Garmin: anaerobico dai watt (o dalla FC se manca la potenza);
- * poi alto se la FC media è almeno l'80% della massima; senza FC media, dal tempo in Z3+ ([primaryBand]).
+ * poi alto se la FC media è almeno l'85,5% della FC di soglia (o, senza soglia, l'80% della massima);
+ * senza FC media, dal tempo in Z3+ ([primaryBand]).
  */
-fun enduranceBenefit(a: ActivityItem, maxHr: Int?): ZoneBand {
+fun enduranceBenefit(a: ActivityItem, maxHr: Int?, thresholdHr: Int? = null): ZoneBand {
     val c = CoachConfig.TrainingStatus
     val zonesForAna = a.powerZones ?: a.benefitZones
     if (primaryBand(null, zonesForAna) == ZoneBand.ANAEROBIC) return ZoneBand.ANAEROBIC
+    if (a.avgHr != null && thresholdHr != null && thresholdHr > 0) {
+        return if (a.avgHr >= c.BENEFIT_HIGH_LTHR_PCT * thresholdHr) ZoneBand.HIGH else ZoneBand.LOW
+    }
     if (a.avgHr != null && maxHr != null && maxHr > 0) {
         return if (a.avgHr >= c.BENEFIT_HIGH_HR_PCT * maxHr) ZoneBand.HIGH else ZoneBand.LOW
     }

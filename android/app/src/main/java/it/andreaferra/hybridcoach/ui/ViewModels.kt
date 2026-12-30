@@ -223,13 +223,14 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     }
 
     /** Valori fuori da intervalli plausibili si scartano (= non impostati). */
-    fun saveProfile(ftp: String, maxHr: String, sleepNeedH: String = "") {
+    fun saveProfile(ftp: String, maxHr: String, sleepNeedH: String = "", lthr: String = "") {
         viewModelScope.launch {
             c.settings.saveProfile(
                 ftpW = ftp.trim().toIntOrNull()?.takeIf { it in 50..600 },
                 maxHr = maxHr.trim().toIntOrNull()?.takeIf { it in 120..230 },
                 // "7,5" o "7.5" ore → minuti; tra 5 e 11 ore
                 sleepNeedMin = sleepNeedH.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it in 5.0..11.0 }?.let { (it * 60).roundToInt() },
+                lthr = lthr.trim().toIntOrNull()?.takeIf { it in 100..210 },
             )
         }
     }

@@ -145,6 +145,13 @@ object Help {
             "(es. \"granfondo di 120 km a maggio\", \"perdere 3 kg mantenendo la forza\"). " +
             "Si salva nelle impostazioni (riquadro Obiettivo) e si usa per tutti gli export.",
     )
+    val LTHR = HelpText(
+        "FC di soglia (bpm)",
+        "La frequenza cardiaca alla soglia anaerobica: su Garmin è la \"SAFC\" (Profilo utente → Zone FC e potenza). " +
+            "Mettila uguale a Garmin: decide quando un'uscita è \"Tempo\" (aerobico alto) nel Load Focus, cioè FC media " +
+            "almeno l'85,5% della soglia, come le uscite che Garmin classifica Tempo.\n\n" +
+            "Vuota = stimata come FC a riposo + 85% della riserva (FC max − riposo). Valori accettati: 100-210 bpm.",
+    )
     val MAX_HR = HelpText(
         "FC massima (bpm)",
         "La frequenza cardiaca più alta che hai registrato in uno sforzo massimale (es. fine di una salita a tutta, " +
