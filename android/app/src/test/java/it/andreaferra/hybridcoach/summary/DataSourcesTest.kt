@@ -5,6 +5,7 @@ import it.andreaferra.hybridcoach.summary.DataSource.HEALTH_WORKOUTS
 import it.andreaferra.hybridcoach.summary.DataSource.HEVY
 import it.andreaferra.hybridcoach.summary.DataSource.INTERVALS_ACTIVITIES
 import it.andreaferra.hybridcoach.summary.DataSource.INTERVALS_WELLNESS
+import it.andreaferra.hybridcoach.summary.DataSource.MYWHOOSH
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -46,6 +47,23 @@ class DataSourcesTest {
         assertTrue(skipHealthRides(true, setOf(INTERVALS_WELLNESS, HEVY)))
         assertFalse(skipHealthRides(true, setOf(INTERVALS_ACTIVITIES)))
         assertFalse(skipHealthRides(false, emptySet()))
+    }
+
+    @Test
+    fun `MyWhoosh con sessione scaduta resta mancante anche ai tentativi dopo`() {
+        // Al primo 401 il token è stato cancellato: resta solo il segno "scaduta"
+        assertTrue(myWhooshNeedsLogin(sessionAvailable = false, tokenSaved = false, expired = true))
+        assertFalse(shouldReplaceCache(today, emptySet(), today, setOf(MYWHOOSH)))
+        // Token salvato ma illeggibile
+        assertTrue(myWhooshNeedsLogin(sessionAvailable = false, tokenSaved = true, expired = false))
+    }
+
+    @Test
+    fun `MyWhoosh collegato, scollegato o mai usato non richiede l'accesso`() {
+        assertFalse(myWhooshNeedsLogin(sessionAvailable = true, tokenSaved = true, expired = false))
+        assertFalse(myWhooshNeedsLogin(sessionAvailable = false, tokenSaved = false, expired = false))
+        // Accesso rifatto mentre l'aggiornamento era già partito
+        assertFalse(myWhooshNeedsLogin(sessionAvailable = true, tokenSaved = false, expired = true))
     }
 
     @Test

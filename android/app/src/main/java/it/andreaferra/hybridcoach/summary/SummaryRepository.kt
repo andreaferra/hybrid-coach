@@ -107,7 +107,7 @@ class SummaryRepository(
         val activitiesFrom = today.minusDays(loadDays.toLong() - 1)
         val useIntervals = s.intervalsConfigured
 
-        if (!useIntervals && !s.myWhooshLoggedIn) {
+        if (!useIntervals && !s.myWhooshLoggedIn && !s.myWhooshExpired) {
             warnings += "Collega Intervals.icu o MyWhoosh nelle Impostazioni per vedere le uscite in bici"
         }
 
@@ -127,11 +127,16 @@ class SummaryRepository(
         val wellnessByDay = wellness.associateBy { wellnessDate(it.id) }
 
         // ── MyWhoosh ──
-        val mwActs = settings.myWhooshSession()?.let { session ->
+        val mwSession = settings.myWhooshSession()
+        if (myWhooshNeedsLogin(mwSession != null, s.myWhooshLoggedIn, s.myWhooshExpired)) {
+            failed += DataSource.MYWHOOSH
+            warnings += "MyWhoosh: ${MyWhooshSessionExpired().message}"
+        }
+        val mwActs = mwSession?.let { session ->
             runCatching { myWhoosh.activitiesSince(session, activitiesFrom.atStartOfDay(zone).toEpochSecond(), maxPages = 10) }
                 .onFailure {
                     failed += DataSource.MYWHOOSH
-                    if (it is MyWhooshSessionExpired) settings.clearMyWhoosh()
+                    if (it is MyWhooshSessionExpired) settings.expireMyWhoosh(session)
                     warnings += "MyWhoosh: ${it.message}"
                 }
                 .getOrDefault(emptyList())

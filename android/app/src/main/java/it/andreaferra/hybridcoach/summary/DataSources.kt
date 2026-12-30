@@ -36,6 +36,13 @@ fun shouldReplaceCache(
 fun skipHealthRides(intervalsConfigured: Boolean, failed: Set<DataSource>): Boolean =
     intervalsConfigured && DataSource.INTERVALS_ACTIVITIES !in failed
 
+/**
+ * MyWhoosh era collegato ma non c'è più una sessione utilizzabile (scaduta, o token salvato illeggibile): va contato
+ * tra le fonti mancanti a ogni aggiornamento, non solo al primo 401. Mai collegato o scollegato dall'utente = non manca.
+ */
+fun myWhooshNeedsLogin(sessionAvailable: Boolean, tokenSaved: Boolean, expired: Boolean): Boolean =
+    !sessionAvailable && (tokenSaved || expired)
+
 /** Notifica del mattino: con una fonte in rete giù conviene riprovare, ma solo per pochi tentativi. */
 fun shouldRetryNotification(failed: Set<DataSource>, attempt: Int): Boolean =
     attempt < CoachConfig.Refresh.NOTIFY_MAX_RETRIES && failed.any { it.network }
