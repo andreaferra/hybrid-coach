@@ -27,6 +27,7 @@ class SummaryCacheTest {
             readinessHistory = listOf(ReadinessPoint(d, 78), ReadinessPoint(d.minusDays(1), null)),
             warnings = listOf("Health Connect: alcuni permessi mancanti"),
             load = listOf(LoadPoint(d, 80.0, 55.5, 48.2)),
+            failedSources = setOf(DataSource.HEVY),
             weeklyStrengthLoad = 26, weeklyTotalLoad = 120,
             weight = listOf(WeightPoint(d, 86.0)),
             params = CalcParams(ftpW = 250, ftpFromProfile = true, maxHr = 185, restHr = 55, thresholdHr = 166),

@@ -34,6 +34,12 @@ object CoachConfig {
      */
     const val FORMULA_VERSION = 14
 
+    /** Aggiornamenti in background con una fonte che non risponde (DataSources.kt). */
+    object Refresh {
+        /** Tentativi in più prima di mandare la notifica con dati incompleti: con le attese di WorkManager (30 s, 60 s, 120 s) sono pochi minuti. */
+        const val NOTIFY_MAX_RETRIES = 3
+    }
+
     /** Export per AI: vedi ExportFormatter.kt. */
     object Export {
         /** Dopo quanti giorni l'ultimo peso è considerato vecchio (avviso nell'export). */

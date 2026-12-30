@@ -68,6 +68,8 @@ data class Summary(
     val zoneTargets: ZoneTargets? = null,
     /** Strain 0-21, recovery %, strain target e bisogno di sonno stile WHOOP (Whoop.kt). */
     val whoop: WhoopSummary? = null,
+    /** Fonti configurate che non hanno risposto: se non è vuoto il riepilogo è parziale (DataSources.kt). */
+    val failedSources: Set<DataSource> = emptySet(),
 )
 
 /**
