@@ -1,7 +1,9 @@
 package it.andreaferra.hybridcoach.summary
 
+import it.andreaferra.hybridcoach.data.GymEntry
 import kotlinx.serialization.Serializable
 import java.time.LocalDate
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 /*
@@ -12,8 +14,9 @@ import kotlin.math.roundToInt
  *    senza carico nel periodo = forma (CTL) × 28 × [1,0 – 1,2]
  *    (1,0 mantiene la forma, 1,2 la fa crescere senza strappi). Più sei allenato, più alto l'obiettivo, come Garmin.
  * 2. Range di ogni fascia = quel carico × la sua quota ottimale (bassa 25-55%, alta 45-75%, anaerobica 2-30%, tarate su Garmin).
- * 3. Il carico di ogni uscita va tutto nella fascia del suo beneficio principale ([bandLoads]); quanto manca si traduce
- *    anche in tempo con il carico per ora della fascia (50 / 80 / 120 punti all'ora).
+ * 3. Il carico di ogni uscita va tutto nella fascia del suo beneficio principale ([bandLoads]); quanto manca tiene conto
+ *    che aggiungendo carico cresce anche il totale ([missingLoads]) e si traduce anche in tempo con il carico per ora
+ *    della fascia (50 / 80 / 120 punti all'ora).
  * Funzioni pure: testate in ZoneTargetsTest. Costanti in CoachConfig.ZoneTargets.
  */
 
@@ -62,6 +65,27 @@ fun enduranceBenefit(a: ActivityItem, maxHr: Int?, thresholdHr: Int? = null): Zo
 val ActivityItem.inLoadFocus: Boolean get() =
     kind != ActivityKind.WALK && (kind.endurance || kind == ActivityKind.STRENGTH)
 
+/**
+ * Attività per il Load Focus più la palestra registrata **solo** nell'app (o la parte che l'orologio non conta), così il
+ * totale di forza è lo stesso di [dailyLoads]: per ogni giorno il valore più alto tra sedute e palestra dell'app, mai la
+ * somma. Serve solo ai calcoli per fascia: queste righe non sono attività da mostrare.
+ */
+fun withAppGymForFocus(activities: List<ActivityItem>, gym: List<GymEntry>): List<ActivityItem> {
+    val strengthByDay = activities.filter { it.kind == ActivityKind.STRENGTH }.groupBy { it.date }
+    return activities + gym.groupBy { LocalDate.ofEpochDay(it.epochDay) }.mapNotNull { (date, entries) ->
+        val info = gymDayInfo(entries) ?: return@mapNotNull null
+        val sessions = strengthByDay[date].orEmpty()
+        val rest = (info.load - sessions.sumOf(::activityLoad)).roundToInt()
+        if (rest <= 0) return@mapNotNull null
+        ActivityItem(
+            source = ActivitySource.MANUAL, kind = ActivityKind.STRENGTH, date = date, start = null,
+            title = "Palestra (app)", durationSec = info.durationMin * 60, load = rest,
+            // Se c'è già una seduta è la stessa vista due volte: stessa fascia, non si divide
+            benefitBand = sessions.maxByOrNull { it.durationSec ?: 0 }?.benefit ?: strengthBenefit(info.rpe),
+        )
+    }
+}
+
 @Serializable
 data class BandTarget(
     val band: ZoneBand,
@@ -69,8 +93,9 @@ data class BandTarget(
     val load: Int,
     val minLoad: Int,
     val maxLoad: Int,
+    /** Punti da aggiungere in questa fascia per arrivare alla quota minima ([missingLoads]); 0 = non manca nulla. */
+    val missingLoad: Int = (minLoad - load).coerceAtLeast(0),
 ) {
-    val missingLoad get() = (minLoad - load).coerceAtLeast(0)
     /** Quanto manca al minimo, in tempo di allenamento in questa fascia. */
     val missingSec get() = (missingLoad / loadPerHour(band) * 3600).roundToInt()
     val over get() = load > maxLoad
@@ -125,6 +150,19 @@ fun bandLoads(load: Double, band: ZoneBand): Triple<Double, Double, Double> = wh
 }
 
 /**
+ * Quanti punti aggiungere in ogni fascia sotto la quota minima [minShares] per arrivarci. Il carico aggiunto fa crescere
+ * anche il totale, quindi non basta "minimo − fatto": con 600 punti di cui 200 di alta (minimo 45%) ne servono 127, non 70
+ * (270 su 670 è ancora il 40%). Le fasce che mancano si risolvono insieme: totale finale = carico delle altre / (1 − quote).
+ */
+fun missingLoads(loads: List<Double>, minShares: List<Double>): List<Double> {
+    val total = loads.sum()
+    if (total <= 0) return loads.map { 0.0 }
+    val missing = loads.indices.filter { loads[it] < minShares[it] * total - 1e-9 }
+    val finalTotal = (total - missing.sumOf { loads[it] }) / (1 - missing.sumOf { minShares[it] })
+    return loads.indices.map { if (it in missing) minShares[it] * finalTotal - loads[it] else 0.0 }
+}
+
+/**
  * Obiettivi delle ultime 4 settimane (finestra mobile fino a oggi). I range sono quote del carico fatto nel
  * Load Focus (come Garmin, che scala i range sul carico: 3-30/12 bassa 123-334, alta 265-477 su 634); senza
  * carico nel periodo si usa la forma ([aerobicCtl] × 28). Sotto la forma minima non si propone nulla.
@@ -142,12 +180,21 @@ fun zoneTargets(activities: List<ActivityItem>, today: LocalDate, aerobicCtl: Do
     val done = low + high + ana
     val totalMin = if (done > 0) done else aerobicCtl * f.FOCUS_DAYS * c.WEEK_LOAD_MIN_FACTOR
     val totalMax = if (done > 0) done else aerobicCtl * f.FOCUS_DAYS * c.WEEK_LOAD_MAX_FACTOR
-    fun target(band: ZoneBand, range: ClosedFloatingPointRange<Double>, load: Double) = BandTarget(
-        band = band,
-        load = load.roundToInt(),
-        minLoad = (totalMin * range.start).roundToInt(),
-        maxLoad = (totalMax * range.endInclusive).roundToInt(),
+    val missing = missingLoads(
+        listOf(low, high, ana),
+        listOf(f.FOCUS_LOW_RANGE.start, f.FOCUS_HIGH_RANGE.start, f.FOCUS_ANAEROBIC_RANGE.start),
     )
+    fun target(band: ZoneBand, range: ClosedFloatingPointRange<Double>, load: Double): BandTarget {
+        val minLoad = (totalMin * range.start).roundToInt()
+        return BandTarget(
+            band = band,
+            load = load.roundToInt(),
+            minLoad = minLoad,
+            maxLoad = (totalMax * range.endInclusive).roundToInt(),
+            // Senza carico nel periodo i range vengono dalla forma e non si spostano: manca l'intero minimo
+            missingLoad = if (done > 0) ceil(missing[band.ordinal] - 1e-9).toInt() else minLoad,
+        )
+    }
     val bands = listOf(
         target(ZoneBand.LOW, f.FOCUS_LOW_RANGE, low),
         target(ZoneBand.HIGH, f.FOCUS_HIGH_RANGE, high),
@@ -172,7 +219,7 @@ fun targetsMessage(bands: List<BandTarget>): String {
     if (missing.isNotEmpty()) {
         parts += "Manca " + missing.joinToString(" e ") { it.band.label.lowercase() } + ": circa " +
             missing.joinToString(" e ") { "${formatDuration(it.missingSec)} in ${it.band.label.lowercase()}" } +
-            " nei prossimi giorni ti riportano nel range"
+            " in più per arrivare al minimo consigliato (meno se sostituisci uscite di un'altra zona)"
     }
     over.forEach { parts += "${it.band.label} in eccesso: per qualche giorno meglio lavori più tranquilli" }
     return parts.joinToString(". ") + "."

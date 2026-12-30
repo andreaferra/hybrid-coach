@@ -255,6 +255,8 @@ class SummaryRepository(
         // Si parte dai valori Intervals del giorno prima della finestra, per non partire da zero.
         val seed = wellnessByDay[activitiesFrom.minusDays(1)]
         val dailyLoadsCache = dailyLoads(activitiesWithLoad, gym)
+        // Load Focus e obiettivi per zona: anche la palestra registrata solo nell'app
+        val focusActivities = withAppGymForFocus(activitiesWithLoad, gym)
         val loadAll = loadSeries(
             dailyLoadsCache, activitiesFrom, today,
             // Senza Intervals il totale parte dalla media del periodo come le forme per disciplina (non da 0:
@@ -371,7 +373,7 @@ class SummaryRepository(
                 acute7 = loadAll.takeLast(7).sumOf { it.load },
                 vo2Today = vo2Today,
                 vo2Trend = vo2Trend,
-                focus = loadFocus(activitiesWithLoad, today),
+                focus = loadFocus(focusActivities, today),
                 vo2Estimated = vo2Estimated,
                 vo2Date = garminVo2?.first?.takeIf { it.isBefore(today.minusDays(6)) },
                 vo2ValueEstimated = garminVo2 == null && vo2Today != null,
@@ -426,7 +428,7 @@ class SummaryRepository(
             rhrBaseline = restingHrStatus(todayWindow.map { recoveryAllByDay[it]?.restingHr?.toDouble() })?.let(::rhrBaselineInfo),
             trainingStatus = status,
             strengthFitness = strengthLevel,
-            zoneTargets = loadToday?.let { zoneTargets(activitiesWithLoad, today, it.ctl) },
+            zoneTargets = loadToday?.let { zoneTargets(focusActivities, today, it.ctl) },
             whoop = whoop,
         )
     }

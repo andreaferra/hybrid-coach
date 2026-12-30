@@ -1,5 +1,6 @@
 package it.andreaferra.hybridcoach.summary
 
+import it.andreaferra.hybridcoach.data.GymEntry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -132,6 +133,56 @@ class ZoneTargetsTest {
         val tooHard = zoneTargets(ok + ride(6, 400, IntensitySplit(0, 0, 3600)), today, 20.0)!!
         assertTrue(tooHard.message, "Anaerobica in eccesso" in tooHard.message)
         assertNull(zoneTargets(ok, today, 5.0))
+    }
+
+    private fun gym(daysAgo: Long, sets: Int, rpe: Int?) =
+        GymEntry(epochDay = today.minusDays(daysAgo).toEpochDay(), exercise = "Squat", sets = sets, reps = 8, weightKg = 80.0, rpe = rpe)
+
+    @Test
+    fun `quanto manca - il carico aggiunto alza anche il totale`() {
+        // 600 punti di cui 200 di alta: 70 non bastano (270 su 670 = 40%), ne servono 128
+        val acts = listOf(
+            ride(1, 300, IntensitySplit(3600, 0, 0)), ride(3, 200, IntensitySplit(0, 3600, 0)), ride(5, 100, IntensitySplit(0, 0, 600)),
+        )
+        val high = zoneTargets(acts, today, 20.0)!!.bands[1]
+        assertEquals(270, high.minLoad)
+        assertEquals(128, high.missingLoad)
+        val after = zoneTargets(acts + ride(0, high.missingLoad, IntensitySplit(0, 3600, 0)), today, 20.0)!!.bands[1]
+        assertEquals(0, after.missingLoad)
+        assertTrue(after.reached)
+    }
+
+    @Test
+    fun `quanto manca in due zone - aggiunte insieme arrivano entrambe al minimo`() {
+        val loads = listOf(1000.0, 0.0, 0.0)
+        val add = missingLoads(loads, listOf(0.20, 0.45, 0.02))
+        val total = loads.sum() + add.sum()
+        assertEquals(0.0, add[0], 1e-6)
+        assertEquals(0.45, add[1] / total, 1e-6)
+        assertEquals(0.02, add[2] / total, 1e-6)
+        // Esattamente al minimo: non manca nulla
+        assertEquals(listOf(0.0, 0.0, 0.0), missingLoads(listOf(340.0, 450.0, 210.0), listOf(0.20, 0.45, 0.02)))
+    }
+
+    @Test
+    fun `palestra registrata solo nell'app - entra nel Load Focus`() {
+        val easy = withAppGymForFocus(emptyList(), listOf(gym(2, 15, 6)))   // 45' a RPE 6 ≈ 31
+        val hard = withAppGymForFocus(emptyList(), listOf(gym(2, 15, 8)))   // 45' a RPE 8 ≈ 41: anaerobica
+        assertEquals(listOf(31, 0, 0), zoneTargets(easy, today, 20.0)!!.bands.map { it.load })
+        assertEquals(listOf(0, 0, 41), zoneTargets(hard, today, 20.0)!!.bands.map { it.load })
+        assertEquals(31, loadFocus(easy, today)!!.totalLoad)
+    }
+
+    @Test
+    fun `palestra app e orologio lo stesso giorno - stesso carico del totale giornaliero, mai la somma`() {
+        val entries = listOf(gym(2, 15, 6)) // ≈ 31
+        fun watch(load: Int) = ride(2, load, null).copy(kind = ActivityKind.STRENGTH, sessionRpe = 7.2)
+        // L'orologio conta di più: la palestra dell'app non aggiunge nulla
+        assertEquals(listOf(watch(40)), withAppGymForFocus(listOf(watch(40)), entries))
+        // Conta di meno: si aggiunge solo la differenza, nella stessa fascia della seduta
+        val less = withAppGymForFocus(listOf(watch(20)), entries)
+        assertEquals(listOf(0, 0, 31), zoneTargets(less, today, 20.0)!!.bands.map { it.load })
+        assertEquals(dailyLoads(listOf(watch(20)), entries).getValue(today.minusDays(2)).strength, less.sumOf(::activityLoad), 0.5)
     }
 
     @Test

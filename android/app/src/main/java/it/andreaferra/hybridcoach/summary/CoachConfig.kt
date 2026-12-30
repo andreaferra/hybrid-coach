@@ -31,8 +31,9 @@ object CoachConfig {
      *  13 = beneficio principale come Garmin: bassa/alta dalle zone di FC, anaerobico dalle zone di potenza
      *  14 = Load Focus tarato uscita per uscita su Garmin (3-30/12): palestra inclusa, camminate escluse,
      *       aerobico alto se FC media ≥ 85,5% della FC di soglia (o 80% della massima)
+     *  15 = Load Focus con la palestra registrata solo nell'app; "quanto manca" tiene conto del totale che cresce
      */
-    const val FORMULA_VERSION = 14
+    const val FORMULA_VERSION = 15
 
     /** Aggiornamenti in background con una fonte che non risponde (DataSources.kt). */
     object Refresh {
