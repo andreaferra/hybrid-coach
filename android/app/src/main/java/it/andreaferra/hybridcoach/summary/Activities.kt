@@ -69,6 +69,13 @@ data class ActivityItem(
     val rpe: Int? = null,
     /** Tempo nelle tre fasce di intensità (aerobica bassa/alta, anaerobica): vedi Zones.kt. */
     val zones: IntensitySplit? = null,
+    /**
+     * Le stesse tre fasce ma dalla **frequenza cardiaca** (zone FC di Intervals, campioni di Health Connect o FC media):
+     * servono per il beneficio principale come Garmin, che lo decide dalla FC (EPOC), non dalla potenza.
+     */
+    val hrZones: IntensitySplit? = null,
+    /** Le tre fasce dalla **potenza** (zone di potenza di Intervals): decidono il beneficio anaerobico. */
+    val powerZones: IntensitySplit? = null,
     /** Bici con potenza: IF = potenza (NP o media) / FTP usata per il carico. */
     val intensityFactor: Double? = null,
     /** Serie allenanti (forza: Hevy o palestra dell'app). */
@@ -131,6 +138,8 @@ fun combineDuplicates(winner: ActivityItem, other: ActivityItem): ActivityItem =
     sets = winner.sets ?: other.sets,
     volumeKg = winner.volumeKg ?: other.volumeKg,
     zones = winner.zones ?: other.zones,
+    hrZones = winner.hrZones ?: other.hrZones,
+    powerZones = winner.powerZones ?: other.powerZones,
 )
 
 /** Esito dell'unione: attività tenute, scartate perché vuote, e quante sono segnate come riscaldamento. */

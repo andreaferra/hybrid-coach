@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.health.connect.client.PermissionController
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import it.andreaferra.hybridcoach.health.StageType
+import it.andreaferra.hybridcoach.summary.benefit
 import it.andreaferra.hybridcoach.summary.ActivityItem
 import it.andreaferra.hybridcoach.summary.IntensitySplit
 import it.andreaferra.hybridcoach.summary.ActivityKind
@@ -437,6 +438,7 @@ private fun ActivityRow(a: ActivityItem) {
         a.avgHr?.let { add("FC $it") }
         a.sessionRpe?.let { add((if (a.rpeEstimated) "RPE ≈" else "RPE ") + "%.1f".format(Locale.ITALIAN, it).removeSuffix(",0")) }
         a.sets?.let { add("$it serie") }
+        a.benefit?.let { add("beneficio ${it.benefit}") }
     }.joinToString(" · ")
     ActivityLine(icon, color, if (a.possibleWarmup) "${a.title} (riscaldamento?)" else a.title, metrics, a.source.short())
 }

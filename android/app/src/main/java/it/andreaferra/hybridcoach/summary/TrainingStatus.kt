@@ -172,7 +172,7 @@ fun loadFocus(activities: List<ActivityItem>, today: LocalDate): LoadFocus? {
     var low = 0.0; var high = 0.0; var ana = 0.0
     activities.filter { it.kind.endurance && !it.date.isBefore(from) && !it.date.isAfter(today) }.forEach { a ->
         // Senza carico della fonte si usa la stima (come nella forma), altrimenti l'uscita sparirebbe dal Load Focus
-        val (l, h, an) = bandLoads(activityLoad(a), a.zones)
+        val (l, h, an) = bandLoads(activityLoad(a), a.benefit ?: ZoneBand.LOW)
         low += l; high += h; ana += an
     }
     val total = low + high + ana
